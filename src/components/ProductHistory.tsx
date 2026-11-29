@@ -1,5 +1,5 @@
+import { openBill } from './BillModals'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
 import { ArrowDownLeft, ArrowUpRight, Pencil, SlidersHorizontal } from 'lucide-react'
 import { supabase, type CatalogItem } from '../lib/supabase'
 import { usePermissions } from '../lib/auth'
@@ -165,12 +165,11 @@ export default function ProductHistory({
                 </div>
               )
               if (r.kind === 'adjust') return <li key={`a${r.ref_id}`}>{body}</li>
-              const to = r.kind === 'sale' ? `/sales?bill=${r.ref_id}` : `/purchases?id=${r.ref_id}`
               return (
                 <li key={`${r.kind}${r.ref_id}-${i}`}>
-                  <Link to={to} className="block hover:bg-slate-50">
+                  <button onClick={() => openBill(r.kind === 'sale' ? 'sale' : 'purchase', r.ref_id)} className="block w-full text-left hover:bg-slate-50">
                     {body}
-                  </Link>
+                  </button>
                 </li>
               )
             })}

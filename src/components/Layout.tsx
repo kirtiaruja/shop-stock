@@ -1,7 +1,11 @@
+import { BillHost } from './BillModals'
 import { useDraftItems } from '../lib/draft'
+import QuickPayment from './QuickPayment'
 import { useEffect, useState, type ComponentType } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import {
+  ArrowDownLeft,
+  ArrowUpRight,
   LayoutDashboard,
   ShoppingCart,
   PackagePlus,
@@ -85,6 +89,7 @@ const NAV: Group[] = [
     items: [
       { to: '/customers', label: 'Customers', who: 'staff' },
       { to: '/users', label: 'Users & roles', who: 'admin' },
+      { to: '/shop', label: 'Shop details', who: 'admin' },
     ],
   },
 ]
@@ -222,6 +227,7 @@ export default function Layout() {
         {n}
       </span>
     ) : null
+  const [payKind, setPayKind] = useState<'sale' | 'purchase' | null>(null)
   const quick = (
     <div className="flex items-center gap-2">
       <Link
@@ -240,6 +246,23 @@ export default function Layout() {
           {badge(purchaseItems, pathname === '/purchase/new', 'bg-emerald-600 text-white')}
         </Link>
       )}
+      <button
+        onClick={() => setPayKind('sale')}
+        className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-50 sm:px-3"
+        title="Payment in: a customer pays a due bill"
+      >
+        <ArrowDownLeft className="h-4 w-4" /> <span className="hidden md:inline">Payment</span> In
+      </button>
+      {isManager && (
+        <button
+          onClick={() => setPayKind('purchase')}
+          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-2 text-sm font-medium text-red-600 hover:bg-red-50 sm:px-3"
+          title="Payment out: pay a supplier's due purchase"
+        >
+          <ArrowUpRight className="h-4 w-4" /> <span className="hidden md:inline">Payment</span> Out
+        </button>
+      )}
+      <QuickPayment kind={payKind ?? 'sale'} open={!!payKind} onClose={() => setPayKind(null)} />
     </div>
   )
 
@@ -275,6 +298,7 @@ export default function Layout() {
       <main className="px-4 pb-24 pt-4 sm:px-6 lg:ml-60 lg:px-8 lg:pb-8 lg:pt-6 print:m-0 print:p-0">
         <Outlet />
       </main>
+      <BillHost />
 
       {/* phone bottom bar */}
       <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-slate-200 bg-white lg:hidden print:hidden">

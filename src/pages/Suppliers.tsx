@@ -1,5 +1,5 @@
-import { Parties } from './Customers'
+import { PartyLedger } from '../components/PartyLedger'
 
 export default function Suppliers() {
-  return <Parties kind="supplier" />
+  return <PartyLedger kind="supplier" />
 }

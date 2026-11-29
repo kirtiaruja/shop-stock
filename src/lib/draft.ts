@@ -62,11 +62,13 @@ function subscribe(cb: () => void) {
 interface Slots {
   ids: BillSlot[]
   active: BillSlot
+  /** changes when the showing bill is emptied in place, so the screen reloads it */
+  rev?: number
 }
 function readSlots(page: DraftPage): Slots {
   const s = read<Slots | null>(slotsKey(page), null)
   if (!s || !Array.isArray(s.ids) || !s.ids.length) return { ids: [page], active: page }
-  return { ids: s.ids, active: s.ids.includes(s.active) ? s.active : s.ids[0] }
+  return { ids: s.ids, active: s.ids.includes(s.active) ? s.active : s.ids[0], rev: s.rev ?? 0 }
 }
 function writeSlots(page: DraftPage, s: Slots) {
   try {
@@ -97,7 +99,7 @@ export function addSlot(page: DraftPage) {
   let n = 2
   while (s.ids.includes(`${page}#${n}`)) n++
   const id = `${page}#${n}`
-  writeSlots(page, { ids: [...s.ids, id], active: id })
+  writeSlots(page, { ids: [...s.ids, id], active: id, rev: s.rev })
 }
 export function switchSlot(page: DraftPage, id: BillSlot) {
   const s = readSlots(page)
@@ -111,7 +113,8 @@ export function closeSlot(page: DraftPage, id: BillSlot) {
   let ids = s.ids.filter((x) => x !== id)
   if (!ids.length) ids = [page]
   const active = s.active === id ? ids[Math.max(0, at - 1)] ?? ids[0] : s.active
-  writeSlots(page, { ids, active })
+  // the last tab is emptied, not removed: bump rev so the page shows it empty
+  writeSlots(page, { ids, active, rev: (s.rev ?? 0) + (active === id ? 1 : 0) })
 }
 /** After a bill is saved: close its tab if other bills are open. */
 export function finishSlot(page: DraftPage, id: BillSlot) {
@@ -194,5 +197,5 @@ export function openSlotWith(page: DraftPage, values: Record<string, unknown>) {
   } catch {
     /* ignore */
   }
-  writeSlots(page, { ids: s.ids.includes(id) ? s.ids : [...s.ids, id], active: id })
+  writeSlots(page, { ids: s.ids.includes(id) ? s.ids : [...s.ids, id], active: id, rev: (s.rev ?? 0) + 1 })
 }

@@ -10,9 +10,17 @@ input[type='number'] { -moz-appearance: textfield; }
 
 /* Printing a bill: show only the receipt */
 @media print {
-  @page { margin: 4mm; }
+  @page { margin: 8mm; }
+  html:has(body.printing-receipt), body.printing-receipt { background: #fff !important; }
   body.printing-receipt * { visibility: hidden !important; }
   body.printing-receipt #receipt,
   body.printing-receipt #receipt * { visibility: visible !important; }
-  body.printing-receipt #receipt { position: fixed; left: 0; top: 0; max-width: 80mm; }
+  body.printing-receipt #receipt { position: fixed; left: 0; top: 0; width: 100%; max-width: none; }
+  body.printing-receipt #receipt * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  /* printing a list (e.g. purchase bills) */
+  html:has(body.printing-list), body.printing-list { background: #fff !important; }
+  body.printing-list * { visibility: hidden !important; }
+  body.printing-list #print-list,
+  body.printing-list #print-list * { visibility: visible !important; }
+  body.printing-list #print-list { position: absolute; left: 0; top: 0; width: 100%; box-shadow: none; }
 }

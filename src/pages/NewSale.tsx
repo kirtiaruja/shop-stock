@@ -24,8 +24,8 @@ function defaultPrice(p: CatalogItem) {
 }
 
 export default function NewSale() {
-  const { active } = useSlots('sale')
-  return <SaleBill key={active} slot={active} />
+  const { active, rev } = useSlots('sale')
+  return <SaleBill key={`${active}:${rev}`} slot={active} />
 }
 
 function SaleBill({ slot }: { slot: string }) {
@@ -54,12 +54,13 @@ function SaleBill({ slot }: { slot: string }) {
   const tooMuch = rawDiscount > subtotal
   const discountAmt = Math.min(subtotal, rawDiscount)
   const total = round2(subtotal - discountAmt)
-  // editing: payments already on the bill stay; only the balance (if any) is paid now
   const alreadyPaid = edit ? edit.paid : 0
-  const balance = round2(Math.max(0, total - alreadyPaid))
-  /** editing made the bill smaller than what was paid → give the difference back */
-  const giveBack = edit ? round2(Math.max(0, alreadyPaid - total)) : 0
-  const paid = paidAmount(pay, balance)
+  // new bill: paid now · editing: paid on the bill in all (can be more or less than before)
+  const paid = paidAmount(pay, total)
+  /** editing: paid less than before (items returned, or marked unpaid) → given back / payments reduced */
+  const giveBack = edit ? round2(Math.max(0, alreadyPaid - paid)) : 0
+  /** editing: paid more than before → recorded as a payment now */
+  const extra = edit ? round2(Math.max(0, paid - alreadyPaid)) : 0
   const itemCount = lines.reduce((s, l) => s + l.qty, 0)
 
   const reset = () => {
@@ -76,14 +77,14 @@ function SaleBill({ slot }: { slot: string }) {
     if (lines.some((l) => !(l.qty > 0))) return toast('Every item needs a quantity above 0', false)
     if (lines.some((l) => !(l.rate > 0)) && !confirm('Some items have price 0. Save the bill anyway?')) return
     if (tooMuch) return toast('Discount is more than the bill amount', false)
-    if (paid < balance && !customer) return toast('Select a customer for a credit (udhaar) bill', false)
+    if (paid < total && !customer) return toast('Select a customer for a credit (udhaar) bill', false)
     setBusy(true)
     const body = {
         customer_id: customer?.id ?? null,
         customer_name: customer?.name ?? null,
         discount: discountAmt,
         payment_mode: pay.mode,
-        paid_amount: paid,
+        ...(edit ? { paid_total: paid } : { paid_amount: paid }),
         note,
         items: lines.map((l) => ({ product_id: l.product_id, qty: l.qty, price: l.rate })),
     }
@@ -96,7 +97,7 @@ function SaleBill({ slot }: { slot: string }) {
     }
     const { data: sale } = await supabase.from('sales').select('*, sale_items(*)').eq('id', data).single()
     setBusy(false)
-    const due = round2(balance - paid)
+    const due = round2(total - paid)
     toast(`Bill #${data} ${edit ? 'updated' : 'saved'}${giveBack > 0 ? ` — give back ${money(giveBack)}` : due > 0 ? ` — ${money(due)} due` : ''}`)
     setDone(sale as SaleDetail)
     const soldIds = [...lines.map((l) => l.product_id), ...(edit?.ids ?? [])]
@@ -168,27 +169,26 @@ function SaleBill({ slot }: { slot: string }) {
               <span>{money(total)}</span>
             </div>
           </div>
-          {edit && alreadyPaid > 0 && (
-            <div className="-mt-2 space-y-1 text-sm text-slate-600">
+          <PaymentBlock pay={pay} onChange={setPay} total={total} partyLabel="customer" hasParty={!!customer} editing={!!edit} />
+          {edit && (giveBack > 0 || extra > 0 || alreadyPaid > 0) && (
+            <div className="space-y-1 text-sm text-slate-600">
               <div className="flex justify-between">
-                <span>Already paid</span>
+                <span>Paid before editing</span>
                 <span>{money(alreadyPaid)}</span>
               </div>
-              {giveBack > 0 ? (
+              {giveBack > 0 && (
                 <div className="flex justify-between rounded-md bg-amber-100 px-2 py-1 font-semibold text-amber-900">
-                  <span>Give back to customer</span>
+                  <span>{alreadyPaid > total ? 'Give back to customer' : 'Payment removed'}</span>
                   <span>{money(giveBack)}</span>
                 </div>
-              ) : (
-                <div className="flex justify-between font-semibold">
-                  <span>Balance</span>
-                  <span>{money(balance)}</span>
+              )}
+              {extra > 0 && (
+                <div className="flex justify-between rounded-md bg-emerald-50 px-2 py-1 font-semibold text-emerald-800">
+                  <span>Paid now ({pay.mode})</span>
+                  <span>{money(extra)}</span>
                 </div>
               )}
             </div>
-          )}
-          {(!edit || balance > 0) && (
-            <PaymentBlock pay={pay} onChange={setPay} total={balance} partyLabel="customer" hasParty={!!customer} />
           )}
           <div className="flex gap-2">
             <Button variant="secondary" onClick={reset} disabled={!lines.length || busy} title="Clear bill">
@@ -202,7 +202,7 @@ function SaleBill({ slot }: { slot: string }) {
         </Card>
       </div>
 
-      <Modal open={!!done} onClose={closeReceipt} title={done ? `Bill #${done.id} ${done.edited_at ? 'updated' : 'saved'}` : ''}>
+      <Modal open={!!done} onClose={closeReceipt} title={done ? `Bill #${done.id} ${done.edited_at ? 'updated' : 'saved'}` : ''} wide>
         {done && (
           <div className="space-y-4">
             <Receipt sale={done} />

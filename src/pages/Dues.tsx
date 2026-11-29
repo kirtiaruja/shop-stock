@@ -1,5 +1,8 @@
+import { PAYMENT_EVENT } from '../components/QuickPayment'
 import { useCallback, useEffect, useState } from 'react'
-import { Phone, Wallet } from 'lucide-react'
+import { ChevronRight, FileSpreadsheet, Phone, Wallet } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import ImportOpening from '../components/ImportOpening'
 import { supabase, type Balance } from '../lib/supabase'
 import { usePermissions } from '../lib/auth'
 import { money, dateTime } from '../lib/format'
@@ -10,7 +13,8 @@ type Tab = 'sale' | 'purchase'
 
 /** Who owes the shop money (customers) and whom the shop owes (suppliers). */
 export default function Dues() {
-  const { isManager } = usePermissions()
+  const { isManager, isAdmin } = usePermissions()
+  const [importing, setImporting] = useState(false)
   const toast = useToast()
   const [tab, setTab] = useState<Tab>('sale')
   const [rows, setRows] = useState<Balance[]>([])
@@ -29,12 +33,27 @@ export default function Dues() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load()
   }, [load])
+  useEffect(() => {
+    window.addEventListener(PAYMENT_EVENT, load)
+    return () => window.removeEventListener(PAYMENT_EVENT, load)
+  }, [load])
 
   const total = rows.reduce((s, r) => s + Number(r.due), 0)
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Dues (udhaar)" subtitle="Unpaid balances on credit bills" />
+      <PageHeader
+        title="Dues (udhaar)"
+        subtitle="Unpaid balances on credit bills"
+        actions={
+          isAdmin && (
+            <Button variant="secondary" onClick={() => setImporting(true)}>
+              <FileSpreadsheet className="h-4 w-4" /> Import opening balances
+            </Button>
+          )
+        }
+      />
+      <ImportOpening open={importing} onClose={() => setImporting(false)} onDone={load} />
 
       {isManager && (
         <div className="grid grid-cols-2 rounded-xl bg-white p-1 text-sm font-medium ring-1 ring-slate-200 sm:w-96">
@@ -62,7 +81,18 @@ export default function Dues() {
             {rows.map((r) => (
               <li key={r.party_id} className="flex items-center justify-between gap-3 px-4 py-3">
                 <div className="min-w-0">
-                  <div className="truncate text-sm font-medium">{r.name}</div>
+                  {tab === 'purchase' || tab === 'sale' ? (
+                    <Link
+                      to={`/${tab === 'purchase' ? 'suppliers' : 'customers'}?id=${r.party_id}`}
+                      className="inline-flex max-w-full items-center gap-1 text-sm font-medium text-slate-800 hover:text-indigo-600 hover:underline"
+                      title="Open their bills and payments"
+                    >
+                      <span className="truncate">{r.name}</span>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+                    </Link>
+                  ) : (
+                    <div className="truncate text-sm font-medium">{r.name}</div>
+                  )}
                   <div className="text-xs text-slate-500">
                     {r.bills} unpaid {tab === 'sale' ? 'bill' : 'purchase'}
                     {Number(r.bills) > 1 ? 's' : ''} · oldest {dateTime(r.oldest)}

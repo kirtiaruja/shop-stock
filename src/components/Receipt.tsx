@@ -1,5 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
-import { money, qty, dateTime } from '../lib/format'
+import { money, qty } from '../lib/format'
+import { rupeesInWords, useShop } from '../lib/shop'
 
 export interface SaleDetail {
   id: number
@@ -15,82 +16,115 @@ export interface SaleDetail {
   created_at: string
   customer_id?: number | null
   edited_at?: string | null
+  is_opening?: boolean
   edited_by_name?: string | null
   sale_items: { id: number; product_id?: number | null; product_name: string; item_code: string | null; qty: number; price: number; line_total: number }[]
 }
 
-/** Shop name / address shown on printed bills. Change these to yours. */
-export const SHOP = {
-  name: import.meta.env.VITE_SHOP_NAME || 'My Shop',
-  line: import.meta.env.VITE_SHOP_ADDRESS || '',
-  phone: import.meta.env.VITE_SHOP_PHONE || '',
-}
-
-/** Narrow bill that prints well on 58/80 mm thermal printers and on A4. */
+/** Sale bill in invoice layout: shop header, bill-to, items table, totals in words, terms and signature. */
 export default function Receipt({ sale }: { sale: SaleDetail }) {
+  const shop = useShop()
+  const totalQty = sale.sale_items.reduce((s, it) => s + Number(it.qty), 0)
+  const d = new Date(sale.created_at)
+  const cell = 'border border-slate-700 px-1.5 py-1'
   return (
-    <div id="receipt" className="mx-auto w-full max-w-[80mm] bg-white font-mono text-[12px] leading-snug text-black">
-      <div className="text-center">
-        <div className="text-base font-bold">{SHOP.name}</div>
-        {SHOP.line && <div>{SHOP.line}</div>}
-        {SHOP.phone && <div>Ph: {SHOP.phone}</div>}
-      </div>
-      <div className="my-2 border-t border-dashed border-black" />
-      <div className="flex justify-between">
-        <span>Bill #{sale.id}</span>
-        <span>{dateTime(sale.created_at)}</span>
-      </div>
-      <div>Customer: {sale.customer_name || 'Walk-in'}</div>
-      <div className="my-2 border-t border-dashed border-black" />
-      {sale.sale_items.map((it) => (
-        <div key={it.id} className="mb-1">
-          <div>{it.product_name}</div>
-          <div className="flex justify-between">
-            <span>
-              {qty(it.qty)} x {money(it.price)}
-            </span>
-            <span>{money(it.line_total)}</span>
+    <div id="receipt" className="mx-auto w-full max-w-[210mm] bg-white text-[11px] leading-snug text-black">
+      <div className="border border-slate-700">
+        <div className="border-b border-slate-700 py-1 text-center text-[12px] font-semibold">Invoice</div>
+
+        {/* shop + date */}
+        <div className="grid grid-cols-[1fr_12rem] border-b border-slate-700">
+          <div className="flex items-center gap-3 border-r border-slate-700 p-2">
+            {shop.logo && <img src={shop.logo} alt="" className="h-14 w-auto max-w-24 object-contain" />}
+            <div>
+              <div className="text-[15px] font-bold uppercase">{shop.name}</div>
+              {shop.address && <div>{shop.address}{shop.pincode ? ` - ${shop.pincode}` : ''}</div>}
+              {(shop.phone || shop.email) && (
+                <div>
+                  {shop.phone && <>Phone: <b>{shop.phone}</b></>}
+                  {shop.phone && shop.email && ' · '}
+                  {shop.email && <>Email: {shop.email}</>}
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="space-y-0.5 p-2">
+            <div>Bill no: <b>#{sale.id}</b></div>
+            <div>Date: <b>{d.toLocaleDateString('en-GB')}</b></div>
+            <div>Time: <b>{d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }).toUpperCase()}</b></div>
           </div>
         </div>
-      ))}
-      <div className="my-2 border-t border-dashed border-black" />
-      <div className="flex justify-between">
-        <span>Items: {sale.sale_items.length}</span>
-        <span>Total qty: {qty(sale.sale_items.reduce((s, it) => s + Number(it.qty), 0))}</span>
-      </div>
-      <div className="flex justify-between">
-        <span>Subtotal</span>
-        <span>{money(sale.subtotal)}</span>
-      </div>
-      {Number(sale.discount) > 0 && (
-        <div className="flex justify-between">
-          <span>Discount</span>
-          <span>-{money(sale.discount)}</span>
+
+        {/* bill to */}
+        <div className="border-b border-slate-700 p-2">
+          <div className="text-[10px] font-semibold">Bill To:</div>
+          <div className="text-[12px] font-semibold">{sale.customer_name || 'Cash Sale'}</div>
         </div>
-      )}
-      <div className="flex justify-between text-sm font-bold">
-        <span>TOTAL</span>
-        <span>{money(sale.total)}</span>
-      </div>
-      {Number(sale.due_amount) > 0 ? (
-        <>
-          <div className="flex justify-between">
-            <span>Paid</span>
-            <span>{money(sale.paid_amount)}</span>
+
+        {/* items */}
+        <table className="w-full border-collapse">
+          <thead>
+            <tr className="bg-slate-100 font-semibold">
+              <th className={`${cell} w-12 border-l-0 text-left`}>Sl No.</th>
+              <th className={`${cell} text-left`}>Item name</th>
+              <th className={`${cell} w-20 text-right`}>Quantity</th>
+              <th className={`${cell} w-28 text-right`}>Price/ Unit(₹)</th>
+              <th className={`${cell} w-28 border-r-0 text-right`}>Amount(₹)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sale.sale_items.map((it, i) => (
+              <tr key={it.id}>
+                <td className={`${cell} border-l-0`}>{i + 1}</td>
+                <td className={cell}>{it.product_name}</td>
+                <td className={`${cell} text-right`}>{qty(it.qty)}</td>
+                <td className={`${cell} text-right`}>{money(it.price)}</td>
+                <td className={`${cell} border-r-0 text-right`}>{money(it.line_total)}</td>
+              </tr>
+            ))}
+            <tr className="font-bold">
+              <td className={`${cell} border-l-0`} />
+              <td className={cell}>Total</td>
+              <td className={`${cell} text-right`}>{qty(totalQty)}</td>
+              <td className={cell} />
+              <td className={`${cell} border-r-0 text-right`}>{money(sale.subtotal)}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        {/* totals */}
+        <div className="grid grid-cols-[14rem_1fr] border-b border-slate-700">
+          <div className="space-y-0.5 border-r border-slate-700 p-1.5">
+            <div>Sub Total: {money(sale.subtotal)}</div>
+            {Number(sale.discount) > 0 && <div>Discount: −{money(sale.discount)}</div>}
           </div>
-          <div className="flex justify-between font-bold">
-            <span>BALANCE DUE</span>
-            <span>{money(sale.due_amount)}</span>
+          <div className="p-1.5 font-semibold">
+            Total: {money(sale.total)} <span className="font-normal">({rupeesInWords(Number(sale.total))})</span>
           </div>
-        </>
-      ) : (
-        <div className="flex justify-between">
-          <span>Paid by</span>
-          <span>{sale.payment_mode}</span>
         </div>
-      )}
-      <div className="my-2 border-t border-dashed border-black" />
-      <div className="text-center">Thank you! Visit again.</div>
+        <div className="grid grid-cols-2 border-b border-slate-700">
+          <div className="border-r border-slate-700 p-1.5">
+            Received: {money(sale.paid_amount)}
+            {Number(sale.paid_amount) > 0 && sale.payment_mode !== 'Credit' && <span className="text-slate-600"> ({sale.payment_mode})</span>}
+          </div>
+          <div className={`p-1.5 ${Number(sale.due_amount) > 0 ? 'font-bold' : ''}`}>Balance: {money(sale.due_amount)}</div>
+        </div>
+
+        {/* terms + signature */}
+        <div className="grid grid-cols-2">
+          <div className="min-h-24 border-r border-slate-700 p-1.5">
+            <div className="font-semibold">Terms &amp; Conditions:</div>
+            <div className="whitespace-pre-line">{shop.terms || 'Thank you for shopping with us!'}</div>
+          </div>
+          <div className="flex flex-col p-1.5">
+            <div className="font-semibold">For {shop.name}:</div>
+            <div className="flex flex-1 items-center justify-center py-1">
+              {shop.signature && <img src={shop.signature} alt="" className="h-12 w-auto max-w-40 object-contain" />}
+            </div>
+            <div className="text-center">Authorized Signatory</div>
+          </div>
+        </div>
+      </div>
     </div>
   )
 }

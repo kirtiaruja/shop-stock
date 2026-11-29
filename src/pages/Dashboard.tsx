@@ -1,3 +1,4 @@
+import { BILLS_CHANGED, openBill } from '../components/BillModals'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle } from 'lucide-react'
@@ -35,7 +36,7 @@ export default function Dashboard() {
   const [err, setErr] = useState<string | null>(null)
 
   useEffect(() => {
-    ;(async () => {
+    const load = async () => {
       const [s, l, r] = await Promise.all([
         supabase.rpc('dashboard_stats'),
         // stock at or below its minimum, lowest first
@@ -46,7 +47,11 @@ export default function Dashboard() {
       setStats(s.data as Stats)
       setLow((l.data ?? []) as CatalogItem[])
       setRecent((r.data ?? []) as SaleRow[])
-    })()
+    }
+    load()
+    // a bill opened from "Recent bills" was paid / deleted → refresh
+    window.addEventListener(BILLS_CHANGED, load)
+    return () => window.removeEventListener(BILLS_CHANGED, load)
   }, [])
 
   if (err) return <p className="text-red-600">{err}</p>
@@ -125,7 +130,7 @@ export default function Dashboard() {
             <ul className="divide-y divide-slate-100">
               {recent.map((s) => (
                 <li key={s.id}>
-                  <Link to={`/sales?bill=${s.id}`} className="flex items-center justify-between px-4 py-2 text-sm hover:bg-slate-50">
+                  <button onClick={() => openBill('sale', s.id)} className="flex w-full items-center justify-between px-4 py-2 text-left text-sm hover:bg-slate-50">
                     <span>
                       <span className="font-medium">#{s.id}</span> · {s.customer_name || 'Walk-in'}
                       <span className="block text-xs text-slate-500">{dateTime(s.created_at)}</span>
@@ -134,7 +139,7 @@ export default function Dashboard() {
                       <span className="block font-medium">{money(s.total)}</span>
                       {Number(s.due_amount) > 0 && <span className="text-xs text-amber-700">due {money(s.due_amount)}</span>}
                     </span>
-                  </Link>
+                  </button>
                 </li>
               ))}
             </ul>

@@ -1,65 +1,62 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Download, Pencil, Trash2 } from 'lucide-react'
-import { editPurchase } from '../lib/editBill'
-import { supabase, errMsg } from '../lib/supabase'
+import { ChevronRight, Download, Plus, Printer, Search } from 'lucide-react'
+import { supabase } from '../lib/supabase'
 import { usePermissions } from '../lib/auth'
-import { money, qty, dateTime } from '../lib/format'
+import { money, dateTime } from '../lib/format'
 import { downloadSheet } from '../lib/excel'
-import BillPayments from '../components/BillPayments'
-import { Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Spinner, useToast } from '../components/ui'
-
-interface PurchaseItem {
-  id: number
-  product_id?: number | null
-  product_name: string
-  item_code: string | null
-  qty: number
-  cost: number
-  line_total: number
-  discount_type?: string
-  discount?: number
-  discount_amount?: number
-  taxable?: number | null
-  tax_rate?: number
-  tax_amount?: number
-}
-interface PurchaseRow {
-  id: number
-  supplier_id?: number | null
-  supplier: string | null
-  invoice_no: string | null
-  total: number
-  subtotal?: number
-  discount_total?: number
-  tax_total?: number
-  tax_inclusive?: boolean
-  items_total?: number | null
-  bill_discount?: number
-  bill_discount_type?: string
-  bill_discount_amount?: number
-  bill_tax_rate?: number
-  bill_tax_amount?: number
-  bill_date?: string | null
-  paid_amount: number
-  due_amount: number
-  payment_mode: string
-  note: string | null
-  created_by_name: string | null
-  created_at: string
-  edited_at?: string | null
-  edited_by_name?: string | null
-  purchase_items?: PurchaseItem[]
-}
+import { PurchaseBillModal, type PurchaseRow } from '../components/BillModals'
+import { Button, Card, Empty, PageHeader, Select, Spinner, useToast } from '../components/ui'
 
 const monthStart = () => {
   const d = new Date()
   return new Date(d.getFullYear(), d.getMonth(), 1).toLocaleDateString('en-CA')
 }
 const today = () => new Date().toLocaleDateString('en-CA')
+const ymd = (d: Date) => d.toLocaleDateString('en-CA')
+
+type Period = 'today' | 'week' | 'month' | 'lastmonth' | 'quarter' | 'year' | 'custom'
+const PERIODS: [Period, string][] = [
+  ['today', 'Today'],
+  ['week', 'This week'],
+  ['month', 'This month'],
+  ['lastmonth', 'Last month'],
+  ['quarter', 'This quarter'],
+  ['year', 'This year (Apr–Mar)'],
+  ['custom', 'Custom'],
+]
+/** From / to dates of a period. The year is the Indian financial year (April to March). */
+function periodRange(p: Period): [string, string] {
+  const n = new Date()
+  const y = n.getFullYear()
+  const m = n.getMonth()
+  switch (p) {
+    case 'today':
+      return [today(), today()]
+    case 'week': {
+      const d = new Date(n)
+      d.setDate(n.getDate() - ((n.getDay() + 6) % 7)) // Monday
+      return [ymd(d), today()]
+    }
+    case 'lastmonth':
+      return [ymd(new Date(y, m - 1, 1)), ymd(new Date(y, m, 0))]
+    case 'quarter':
+      return [ymd(new Date(y, m - (m % 3), 1)), today()]
+    case 'year':
+      return [ymd(new Date(m >= 3 ? y : y - 1, 3, 1)), today()]
+    default:
+      return [monthStart(), today()]
+  }
+}
+// date, party, invoice, payment type, amount, balance due, arrow
+const COLS = 'md:grid-cols-[10.5rem_minmax(0,1.6fr)_minmax(0,1fr)_7rem_7.5rem_7.5rem_1rem] print:grid-cols-[6.5rem_minmax(0,1fr)_5rem_3.5rem_5.5rem_5.5rem_0] print:text-[10px] print:py-1'
+const dt = (s: string) => {
+  const d = new Date(s)
+  return `${d.toLocaleDateString('en-GB')}, ${d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }).toUpperCase()}`
+}
 
 export default function Purchases() {
-  const { isAdmin, isManager } = usePermissions()
+  const { isManager } = usePermissions()
   const nav = useNavigate()
   const toast = useToast()
   const [params, setParams] = useSearchParams()
@@ -67,9 +64,9 @@ export default function Purchases() {
   const [to, setTo] = useState(today())
   const [rows, setRows] = useState<PurchaseRow[]>([])
   const [loading, setLoading] = useState(true)
-  const [detail, setDetail] = useState<PurchaseRow | null>(null)
   const [onlyDue, setOnlyDue] = useState(false)
-  const [tick, setTick] = useState(0)
+  const [period, setPeriod] = useState<Period>('month')
+  const [search, setSearch] = useState('')
   const id = params.get('id')
 
   const load = useCallback(async () => {
@@ -89,34 +86,7 @@ export default function Purchases() {
     load()
   }, [load])
 
-  useEffect(() => {
-    if (!id) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setDetail(null)
-      return
-    }
-    supabase
-      .from('purchases')
-      .select('*, purchase_items(*)')
-      .eq('id', id)
-      .single()
-      .then(({ data, error }) => {
-        if (error) toast(error.message, false)
-        else setDetail(data as PurchaseRow)
-      })
-  }, [id, toast, tick])
-
   const close = () => setParams({})
-
-  const remove = async () => {
-    if (!detail) return
-    if (!confirm(`Delete purchase #${detail.id}? Its quantities will be taken back out of stock.`)) return
-    const { error } = await supabase.rpc('delete_purchase', { p_id: detail.id })
-    if (error) return toast(errMsg(error), false)
-    toast('Purchase deleted')
-    close()
-    load()
-  }
 
   const exportRange = async () => {
     const { data, error } = await supabase
@@ -153,177 +123,176 @@ export default function Purchases() {
     downloadSheet(out, 'Purchases', `purchases-${from}-to-${to}.xlsx`)
   }
 
-  const total = rows.reduce((s, r) => s + Number(r.total), 0)
-  const due = rows.reduce((s, r) => s + Number(r.due_amount), 0)
+  // search inside the period (party, invoice no., purchase no.)
+  const shown = search.trim()
+    ? rows.filter((r) => `#${r.id} ${r.supplier ?? ''} ${r.invoice_no ?? ''} ${r.payment_mode}`.toLowerCase().includes(search.trim().toLowerCase()))
+    : rows
+  const total = shown.reduce((s, r) => s + Number(r.total), 0)
+  const due = shown.reduce((s, r) => s + Number(r.due_amount), 0)
+  const paid = total - due
+
+  const choosePeriod = (v: Period) => {
+    setPeriod(v)
+    if (v !== 'custom') {
+      const [f, t] = periodRange(v)
+      setFrom(f)
+      setTo(t)
+    }
+  }
+  const printList = () => {
+    document.body.classList.add('printing-list')
+    window.print()
+    setTimeout(() => document.body.classList.remove('printing-list'), 500)
+  }
 
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Purchases"
-        subtitle={`${rows.length} purchases · ${money(total)}${due > 0 ? ` · ${money(due)} to pay` : ''}`}
+        title="Purchase bills"
         actions={
-          <Button variant="secondary" onClick={exportRange} disabled={!rows.length}>
-            <Download className="h-4 w-4" /> Excel
-          </Button>
+          isManager && (
+            <Button onClick={() => nav('/purchase/new')}>
+              <Plus className="h-4 w-4" /> Add purchase
+            </Button>
+          )
         }
       />
-      <div className="grid grid-cols-2 gap-3 sm:flex sm:items-end">
-        <Field label="From">
-          <Input type="date" value={from} max={to} disabled={onlyDue} onChange={(e) => setFrom(e.target.value)} />
-        </Field>
-        <Field label="To">
-          <Input type="date" value={to} min={from} disabled={onlyDue} onChange={(e) => setTo(e.target.value)} />
-        </Field>
-        <label className="col-span-2 flex items-center gap-2 pb-2 text-sm text-slate-700">
-          <input type="checkbox" checked={onlyDue} onChange={(e) => setOnlyDue(e.target.checked)} /> Unpaid only (any date)
-        </label>
-      </div>
-      <Card className="overflow-hidden">
+
+      {/* period + summary */}
+      <Card className="space-y-4 p-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="w-full sm:w-48">
+          <Select value={onlyDue ? 'due' : period} onChange={(e) => (e.target.value === 'due' ? setOnlyDue(true) : (setOnlyDue(false), choosePeriod(e.target.value as Period)))} aria-label="Period" className="font-semibold">
+            {PERIODS.map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
+            <option value="due">Unpaid (any date)</option>
+          </Select>
+          </div>
+          <div className={`flex w-full items-center overflow-hidden rounded-lg border border-slate-300 text-sm sm:w-auto ${onlyDue ? 'opacity-50' : ''}`}>
+            <span className="hidden bg-slate-100 px-3 py-2 font-medium text-slate-600 sm:block">Between</span>
+            <input
+              type="date"
+              value={from}
+              max={to}
+              disabled={onlyDue}
+              onChange={(e) => {
+                setFrom(e.target.value)
+                setPeriod('custom')
+              }}
+              className="min-w-0 flex-1 px-2 py-1.5 outline-none sm:flex-none"
+              aria-label="From"
+            />
+            <span className="px-1 text-slate-500">To</span>
+            <input
+              type="date"
+              value={to}
+              min={from}
+              disabled={onlyDue}
+              onChange={(e) => {
+                setTo(e.target.value)
+                setPeriod('custom')
+              }}
+              className="min-w-0 flex-1 px-2 py-1.5 outline-none sm:flex-none"
+              aria-label="To"
+            />
+          </div>
+          <div className="flex w-full gap-2 sm:ml-auto sm:w-auto [&>button]:flex-1 sm:[&>button]:flex-none">
+            <Button variant="secondary" onClick={exportRange} disabled={!rows.length || onlyDue} title="Download Excel">
+              <Download className="h-4 w-4" /> Excel report
+            </Button>
+            <Button variant="secondary" onClick={printList} disabled={!shown.length} title="Print this list">
+              <Printer className="h-4 w-4" /> Print
+            </Button>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-3">
+          <div className="rounded-xl bg-emerald-100 px-4 py-3 sm:w-52">
+            <div className="text-sm text-emerald-800">Paid</div>
+            <div className="text-lg font-bold text-emerald-900 sm:text-xl">{money(paid)}</div>
+          </div>
+          <span className="hidden text-xl font-bold text-slate-400 sm:block">+</span>
+          <div className="rounded-xl bg-sky-100 px-4 py-3 sm:w-52">
+            <div className="text-sm text-sky-800">Unpaid</div>
+            <div className="text-lg font-bold text-sky-900 sm:text-xl">{money(due)}</div>
+          </div>
+          <span className="hidden text-xl font-bold text-slate-400 sm:block">=</span>
+          <div className="col-span-2 rounded-xl bg-amber-100 px-4 py-3 sm:w-52">
+            <div className="text-sm text-amber-800">Total</div>
+            <div className="text-lg font-bold text-amber-900 sm:text-xl">{money(total)}</div>
+          </div>
+        </div>
+      </Card>
+
+      {/* transactions */}
+      <div id="print-list" className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div className="hidden px-4 pt-3 text-xs print:block">
+          <div className="text-sm font-bold">Purchase bills</div>
+          <div>
+            {onlyDue ? 'Unpaid (any date)' : `${new Date(from).toLocaleDateString('en-GB')} to ${new Date(to).toLocaleDateString('en-GB')}`} · Paid {money(paid)} + Unpaid {money(due)} = Total {money(total)}
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-4 py-3">
+          <h2 className="mr-auto text-sm font-semibold uppercase tracking-wide text-slate-700">
+            Transactions <span className="font-normal normal-case text-slate-500">· {shown.length}</span>
+          </h2>
+          <div className="relative print:hidden">
+            <Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-slate-400" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search party, invoice no."
+              className="w-56 rounded-lg border border-slate-300 py-1.5 pl-8 pr-2 text-sm outline-none focus:border-indigo-500"
+              aria-label="Search purchases"
+            />
+          </div>
+        </div>
+        <div className={`hidden gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 md:grid ${COLS}`}>
+          <span>Date</span>
+          <span>Party name</span>
+          <span>Invoice no.</span>
+          <span>Payment type</span>
+          <span className="text-right">Amount</span>
+          <span className="text-right">Balance due</span>
+          <span />
+        </div>
         {loading ? (
           <Spinner />
-        ) : rows.length === 0 ? (
-          <Empty>No purchases in this period.</Empty>
+        ) : shown.length === 0 ? (
+          <Empty>{search ? 'No match.' : onlyDue ? 'Nothing unpaid. 🎉' : 'No purchases in this period.'}</Empty>
         ) : (
           <ul className="divide-y divide-slate-100">
-            {rows.map((r) => (
+            {shown.map((r) => (
               <li key={r.id}>
-                <button onClick={() => setParams({ id: String(r.id) })} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50">
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-medium">
-                      #{r.id} · {r.supplier || 'No supplier'}
-                      {r.invoice_no && <span className="text-slate-500"> · inv {r.invoice_no}</span>}
-                    </div>
-                    <div className="text-xs text-slate-500">
-                      {dateTime(r.created_at)}
-                      {r.created_by_name ? ` · ${r.created_by_name}` : ''}
-                    </div>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <div className="text-sm font-semibold">{money(r.total)}</div>
-                    {Number(r.due_amount) > 0 ? <Badge tone="amber">Due {money(r.due_amount)}</Badge> : <Badge tone="green">Paid</Badge>}
-                  </div>
+                <button
+                  onClick={() => setParams({ id: String(r.id) })}
+                  className={`grid w-full grid-cols-2 gap-x-3 gap-y-0.5 px-4 py-3 text-left text-sm odd:bg-white even:bg-slate-50/60 hover:bg-indigo-50/60 md:items-center ${COLS}`}
+                >
+                  <span className="order-3 text-xs text-slate-500 md:order-none md:text-sm md:text-slate-700">{dt(r.created_at)}</span>
+                  <span className="min-w-0 truncate font-medium uppercase text-slate-800 print:whitespace-normal">
+                    {r.supplier || 'No supplier'}
+                    {r.is_opening && <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium normal-case text-amber-800">Opening balance</span>}
+                  </span>
+                  <span className="order-4 truncate text-xs text-slate-500 md:order-none md:text-sm">
+                    {r.is_opening ? '—' : `#${r.id}${r.invoice_no ? ` · ${r.invoice_no}` : ''}`}
+                  </span>
+                  <span className="order-5 text-xs text-slate-500 md:order-none md:text-sm md:text-slate-700">{r.payment_mode}</span>
+                  <span className="text-right font-semibold md:font-normal">{money(r.total)}</span>
+                  <span className={`order-6 text-right md:order-none ${Number(r.due_amount) > 0 ? 'font-medium text-red-600' : 'text-emerald-600'}`}>
+                    <span className="text-xs text-slate-400 md:hidden">Due </span>
+                    {money(r.due_amount)}
+                  </span>
+                  <ChevronRight className="hidden h-4 w-4 justify-self-end text-slate-300 md:block print:hidden" />
                 </button>
               </li>
             ))}
           </ul>
         )}
-      </Card>
+      </div>
 
-      <Modal open={!!id} onClose={close} title={detail ? `Purchase #${detail.id}` : 'Purchase'} wide>
-        {!detail ? (
-          <Spinner />
-        ) : (
-          <div className="space-y-4 text-sm">
-            <div className="grid grid-cols-2 gap-2 text-slate-600">
-              <div>Supplier: <b className="text-slate-800">{detail.supplier || '—'}</b></div>
-              <div>Invoice: <b className="text-slate-800">{detail.invoice_no || '—'}</b></div>
-              <div>
-                Bill date: {detail.bill_date ? new Date(`${detail.bill_date}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : dateTime(detail.created_at)}
-              </div>
-              <div>By: {detail.created_by_name || '—'}</div>
-              {detail.edited_at && (
-                <div className="col-span-2 text-xs text-slate-500">
-                  Edited {dateTime(detail.edited_at)}
-                  {detail.edited_by_name ? ` by ${detail.edited_by_name}` : ''}
-                </div>
-              )}
-            </div>
-            <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
-              {(detail.purchase_items ?? []).map((it) => (
-                <li key={it.id} className="flex justify-between gap-3 px-3 py-2">
-                  <span className="min-w-0">
-                    <span className="block truncate">{it.product_name}</span>
-                    <span className="text-xs text-slate-500">
-                      {qty(it.qty)} × {money(it.cost)}
-                      {Number(it.discount_amount) > 0 &&
-                        ` · disc ${it.discount_type === '₹' ? money(it.discount) : `${Number(it.discount)}%`} (−${money(it.discount_amount)})`}
-                      {Number(it.tax_rate) > 0 && ` · GST ${Number(it.tax_rate)}% ${money(it.tax_amount)}`}
-                    </span>
-                  </span>
-                  <span className="font-medium">{money(it.line_total)}</span>
-                </li>
-              ))}
-            </ul>
-            <div className="flex justify-between text-slate-600">
-              <span>Items · Total qty</span>
-              <span>
-                {detail.purchase_items?.length ?? 0} · <b className="text-slate-900">{qty((detail.purchase_items ?? []).reduce((s, it) => s + Number(it.qty), 0))}</b>
-              </span>
-            </div>
-            {(Number(detail.discount_total) > 0 || Number(detail.tax_total) > 0 || Number(detail.bill_discount_amount) > 0 || Number(detail.bill_tax_amount) > 0) && (
-              <div className="space-y-0.5 text-slate-600">
-                <div className="flex justify-between">
-                  <span>Items total</span>
-                  <span>{money(detail.subtotal)}</span>
-                </div>
-                {Number(detail.discount_total) > 0 && (
-                  <div className="flex justify-between">
-                    <span>Item discounts</span>
-                    <span>−{money(detail.discount_total)}</span>
-                  </div>
-                )}
-                <div className="flex justify-between">
-                  <span>Item GST{detail.tax_inclusive ? ' (included)' : ''}</span>
-                  <span>{money(detail.tax_total)}</span>
-                </div>
-                {Number(detail.bill_discount_amount) > 0 && (
-                  <div className="flex justify-between">
-                    <span>
-                      Bill discount{detail.bill_discount_type === '%' ? ` (${Number(detail.bill_discount)}%)` : ''}
-                    </span>
-                    <span>−{money(detail.bill_discount_amount)}</span>
-                  </div>
-                )}
-                {Number(detail.bill_tax_amount) > 0 && (
-                  <div className="flex justify-between">
-                    <span>GST on bill ({Number(detail.bill_tax_rate)}%)</span>
-                    <span>+{money(detail.bill_tax_amount)}</span>
-                  </div>
-                )}
-              </div>
-            )}
-            <div className="flex justify-between text-base font-bold">
-              <span>Total</span>
-              <span>{money(detail.total)}</span>
-            </div>
-            {detail.note && <p className="text-slate-600">Note: {detail.note}</p>}
-            <BillPayments
-              kind="purchase"
-              billId={detail.id}
-              total={detail.total}
-              paid={detail.paid_amount}
-              party={detail.supplier}
-              onChanged={() => {
-                setTick((t) => t + 1)
-                load()
-              }}
-            />
-            <div className="flex gap-2">
-              {isAdmin && (
-                <Button variant="danger" onClick={remove}>
-                  <Trash2 className="h-4 w-4" /> Delete
-                </Button>
-              )}
-              {isManager && (
-                <Button
-                  variant="secondary"
-                  className="flex-1"
-                  onClick={async () => {
-                    const missing = await editPurchase(detail)
-                    if (missing) toast('Some products on this purchase were deleted — they are left out', false)
-                    nav('/purchase/new')
-                  }}
-                >
-                  <Pencil className="h-4 w-4" /> Edit
-                </Button>
-              )}
-              <Button className="flex-1" onClick={close}>
-                Close
-              </Button>
-            </div>
-          </div>
-        )}
-      </Modal>
+      <PurchaseBillModal id={id ? Number(id) : null} onClose={close} onChanged={load} />
     </div>
   )
 }

@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Download, Pencil, Printer, Trash2 } from 'lucide-react'
-import { editSale } from '../lib/editBill'
-import { supabase, errMsg } from '../lib/supabase'
+import { useSearchParams } from 'react-router-dom'
+import { Download } from 'lucide-react'
+import { supabase } from '../lib/supabase'
 import { usePermissions } from '../lib/auth'
 import { money, dateTime } from '../lib/format'
 import { downloadSheet } from '../lib/excel'
-import Receipt, { printReceipt, type SaleDetail } from '../components/Receipt'
-import BillPayments from '../components/BillPayments'
-import { Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Spinner, useToast } from '../components/ui'
+import { type SaleDetail } from '../components/Receipt'
+import { SaleBillModal } from '../components/BillModals'
+import { Badge, Button, Card, Empty, Field, Input, PageHeader, Spinner, useToast } from '../components/ui'
 
 const today = () => new Date().toLocaleDateString('en-CA') // yyyy-mm-dd in local time
 const startOf = (d: string) => new Date(`${d}T00:00:00`).toISOString()
@@ -17,17 +16,14 @@ const endOf = (d: string) => new Date(`${d}T23:59:59.999`).toISOString()
 type SaleRow = Omit<SaleDetail, 'sale_items'>
 
 export default function Sales() {
-  const { isAdmin, isManager } = usePermissions()
+  const { isManager } = usePermissions()
   const toast = useToast()
   const [params, setParams] = useSearchParams()
-  const nav = useNavigate()
   const [from, setFrom] = useState(today())
   const [to, setTo] = useState(today())
   const [rows, setRows] = useState<SaleRow[]>([])
   const [loading, setLoading] = useState(true)
-  const [detail, setDetail] = useState<SaleDetail | null>(null)
   const [onlyDue, setOnlyDue] = useState(false)
-  const [tick, setTick] = useState(0)
   const billId = params.get('bill')
 
   const load = useCallback(async () => {
@@ -46,34 +42,7 @@ export default function Sales() {
     load()
   }, [load])
 
-  useEffect(() => {
-    if (!billId) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setDetail(null)
-      return
-    }
-    supabase
-      .from('sales')
-      .select('*, sale_items(*)')
-      .eq('id', billId)
-      .single()
-      .then(({ data, error }) => {
-        if (error) toast(error.message, false)
-        else setDetail(data as SaleDetail)
-      })
-  }, [billId, toast, tick])
-
   const close = () => setParams({})
-
-  const remove = async () => {
-    if (!detail) return
-    if (!confirm(`Delete bill #${detail.id}? The items will be added back to stock.`)) return
-    const { error } = await supabase.rpc('delete_sale', { p_id: detail.id })
-    if (error) return toast(errMsg(error), false)
-    toast(`Bill #${detail.id} deleted`)
-    close()
-    load()
-  }
 
   const exportRange = async () => {
     const { data, error } = await supabase
@@ -154,7 +123,7 @@ export default function Sales() {
                 <button onClick={() => setParams({ bill: String(r.id) })} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50">
                   <div className="min-w-0">
                     <div className="text-sm font-medium">
-                      #{r.id} · {r.customer_name || 'Walk-in'}
+                      #{r.id} · {r.customer_name || 'Walk-in'} {r.is_opening && <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">Opening balance</span>}
                     </div>
                     <div className="text-xs text-slate-500">
                       {dateTime(r.created_at)}
@@ -176,59 +145,7 @@ export default function Sales() {
         )}
       </Card>
 
-      <Modal open={!!billId} onClose={close} title={detail ? `Bill #${detail.id}` : 'Bill'}>
-        {!detail ? (
-          <Spinner />
-        ) : (
-          <div className="space-y-4">
-            <Receipt sale={detail} />
-            {detail.note && <p className="text-sm text-slate-600 print:hidden">Note: {detail.note}</p>}
-            {detail.edited_at && (
-              <p className="text-xs text-slate-500 print:hidden">
-                Edited {dateTime(detail.edited_at)}
-                {detail.edited_by_name ? ` by ${detail.edited_by_name}` : ''}
-              </p>
-            )}
-            <BillPayments
-              kind="sale"
-              billId={detail.id}
-              total={detail.total}
-              paid={detail.paid_amount}
-              party={detail.customer_name}
-              onChanged={() => {
-                setTick((t) => t + 1)
-                load()
-              }}
-            />
-            <div className="flex gap-2 print:hidden">
-              {isAdmin && (
-                <Button variant="danger" onClick={remove}>
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              )}
-              {isManager && (
-                <Button
-                  variant="secondary"
-                  className="flex-1"
-                  onClick={async () => {
-                    const missing = await editSale(detail)
-                    if (missing) toast('Some products on this bill were deleted — they are left out', false)
-                    nav('/sale/new')
-                  }}
-                >
-                  <Pencil className="h-4 w-4" /> Edit
-                </Button>
-              )}
-              <Button variant="secondary" className="flex-1" onClick={printReceipt}>
-                <Printer className="h-4 w-4" /> Print
-              </Button>
-              <Button className="flex-1" onClick={close}>
-                Close
-              </Button>
-            </div>
-          </div>
-        )}
-      </Modal>
+      <SaleBillModal id={billId ? Number(billId) : null} onClose={close} onChanged={load} />
     </div>
   )
 }

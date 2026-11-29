@@ -23,6 +23,8 @@ interface Props {
   party?: { id: number; name: string } | null
 }
 
+const today = () => new Date().toLocaleDateString('en-CA') // yyyy-mm-dd, local time
+
 /** Receive money from a customer (sale) or pay a supplier (purchase). */
 export default function PaymentModal({ open, onClose, onDone, kind, bill, party }: Props) {
   const toast = useToast()
@@ -31,6 +33,7 @@ export default function PaymentModal({ open, onClose, onDone, kind, bill, party 
   const [amount, setAmount] = useState('')
   const [mode, setMode] = useState('Cash')
   const [note, setNote] = useState('')
+  const [paidOn, setPaidOn] = useState(today)
   const [busy, setBusy] = useState(false)
 
   const billId = bill?.id
@@ -43,6 +46,7 @@ export default function PaymentModal({ open, onClose, onDone, kind, bill, party 
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setNote('')
     setMode('Cash')
+    setPaidOn(today())
     setTarget(billId ? String(billId) : 'auto')
     if (billId) {
       setBills(null)
@@ -69,6 +73,7 @@ export default function PaymentModal({ open, onClose, onDone, kind, bill, party 
   const save = async () => {
     const amt = Number(amount)
     if (!(amt > 0)) return toast('Enter an amount', false)
+    if (!paidOn || paidOn > today()) return toast("The payment date can't be in the future", false)
     if (amt > maxDue + 0.001) return toast(`Amount is more than the balance due (${money(maxDue)})`, false)
     setBusy(true)
     const { data, error } = await supabase.rpc('record_payment', {
@@ -79,12 +84,13 @@ export default function PaymentModal({ open, onClose, onDone, kind, bill, party 
         amount: amt,
         mode,
         note,
+        paid_on: paidOn,
       },
     })
     setBusy(false)
     if (error) return toast(errMsg(error), false)
     const parts = (data as { bill_id: number; amount: number }[]).map((x) => `#${x.bill_id}: ${money(x.amount)}`).join(', ')
-    toast(`${kind === 'sale' ? 'Received' : 'Paid'} ${money(amt)} → ${parts}`)
+    toast(`${kind === 'sale' ? 'Received' : 'Paid'} ${money(amt)}${paidOn !== today() ? ` on ${new Date(paidOn).toLocaleDateString('en-GB')}` : ''} → ${parts}`)
     onDone()
   }
 
@@ -154,6 +160,9 @@ export default function PaymentModal({ open, onClose, onDone, kind, bill, party 
                   </Select>
                 </Field>
               </div>
+              <Field label={kind === 'sale' ? 'Received on' : 'Paid on'}>
+                <Input type="date" value={paidOn} max={today()} onChange={(e) => setPaidOn(e.target.value)} aria-label="Payment date" />
+              </Field>
               <Field label="Note">
                 <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="UPI ref no., cheque no. … (optional)" />
               </Field>

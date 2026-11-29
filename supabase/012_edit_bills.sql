@@ -1,6 +1,6 @@
 -- =====================================================================
 -- StockPilot – 012: edit saved sale bills and purchases
--- Run AFTER 011. Safe to run again.
+-- Run after 007 (it also adds the columns from 008, 009 and 011). Safe to run again.
 --
 -- update_sale(p_id, p) / update_purchase(p_id, p) keep the same bill number:
 --   1. the old items' stock is put back (sale: + qty, purchase: − qty)
@@ -11,6 +11,30 @@
 --      given back: the latest payments on the bill are reduced by that amount.
 -- Who can edit: Admin and Co-admin.
 -- =====================================================================
+
+-- Columns from 008, 009 and 011 too, so this file works even if one of those was skipped
+alter table public.purchases add column if not exists bill_date      date;
+alter table public.purchases add column if not exists subtotal       numeric(12,2) not null default 0;
+alter table public.purchases add column if not exists discount_total numeric(12,2) not null default 0;
+alter table public.purchases add column if not exists tax_total      numeric(12,2) not null default 0;
+alter table public.purchases add column if not exists tax_inclusive  boolean not null default false;
+alter table public.purchases add column if not exists entered_at     timestamptz not null default now();
+alter table public.purchases add column if not exists items_total          numeric(12,2);
+alter table public.purchases add column if not exists bill_discount_type   text not null default '%';
+alter table public.purchases add column if not exists bill_discount        numeric(12,2) not null default 0;
+alter table public.purchases add column if not exists bill_discount_amount numeric(12,2) not null default 0;
+alter table public.purchases add column if not exists bill_tax_rate   numeric(5,2)  not null default 0;
+alter table public.purchases add column if not exists bill_tax_amount numeric(12,2) not null default 0;
+alter table public.purchase_items add column if not exists discount_type   text not null default '%';
+alter table public.purchase_items add column if not exists discount        numeric(12,2) not null default 0;
+alter table public.purchase_items add column if not exists discount_amount numeric(12,2) not null default 0;
+alter table public.purchase_items add column if not exists taxable         numeric(12,2);
+alter table public.purchase_items add column if not exists tax_rate        numeric(5,2) not null default 0;
+alter table public.purchase_items add column if not exists tax_amount      numeric(12,2) not null default 0;
+update public.purchases set bill_date = (created_at at time zone 'Asia/Kolkata')::date where bill_date is null;
+update public.purchases set subtotal = total where subtotal = 0 and total <> 0;
+update public.purchases set items_total = total where items_total is null;
+update public.purchase_items set taxable = line_total where taxable is null;
 
 alter table public.sales     add column if not exists edited_at timestamptz;
 alter table public.sales     add column if not exists edited_by_name text;

@@ -28,12 +28,15 @@ export default function PaymentBlock({
   total,
   partyLabel,
   hasParty,
+  editing,
 }: {
   pay: PayState
   onChange: (p: PayState) => void
   total: number
   partyLabel: string
   hasParty: boolean
+  /** editing a saved bill: amounts are what is paid on the bill in all */
+  editing?: boolean
 }) {
   const paid = paidAmount(pay, total)
   const due = round2(total - paid)
@@ -46,7 +49,7 @@ export default function PaymentBlock({
           onClick={() => onChange({ ...pay, credit: false })}
           className={`rounded-md py-1.5 ${!pay.credit ? 'bg-indigo-600 text-white' : 'text-slate-600'}`}
         >
-          Paid now
+          {editing ? 'Fully paid' : 'Paid now'}
         </button>
         <button
           type="button"
@@ -59,7 +62,7 @@ export default function PaymentBlock({
 
       <div className="grid grid-cols-2 gap-3">
         {pay.credit && (
-          <Field label="Paid now (₹)">
+          <Field label={editing ? 'Paid on this bill (₹)' : 'Paid now (₹)'}>
             <Input
               type="number"
               inputMode="decimal"

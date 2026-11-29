@@ -1,5 +1,5 @@
+import { BILLS_CHANGED, openBill } from '../components/BillModals'
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { ArrowDownLeft, ArrowUpRight, Download } from 'lucide-react'
 import { supabase, PAY_MODES, type Payment } from '../lib/supabase'
 import { usePermissions } from '../lib/auth'
@@ -39,6 +39,14 @@ export default function Payments() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load()
   }, [load])
+  useEffect(() => {
+    window.addEventListener(BILLS_CHANGED, load)
+    return () => window.removeEventListener(BILLS_CHANGED, load)
+  }, [load])
+  const openPayBill = (r: Payment) => {
+    if (r.sale_id) openBill('sale', r.sale_id)
+    else if (r.purchase_id) openBill('purchase', r.purchase_id)
+  }
 
   const sumIn = rows.filter((r) => r.direction === 'in').reduce((s, r) => s + Number(r.amount), 0)
   const sumOut = rows.filter((r) => r.direction === 'out').reduce((s, r) => s + Number(r.amount), 0)
@@ -140,10 +148,15 @@ export default function Payments() {
           <ul className="divide-y divide-slate-100">
             {rows.map((r) => {
               const isIn = r.direction === 'in'
-              const link = isIn ? `/sales?bill=${r.sale_id}` : `/purchases?id=${r.purchase_id}`
               return (
                 <li key={r.id}>
-                  <Link to={link} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-slate-50">
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => openPayBill(r)}
+                    onKeyDown={(e) => e.key === 'Enter' && openPayBill(r)}
+                    className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 hover:bg-slate-50"
+                  >
                     <div className="flex min-w-0 items-center gap-3">
                       <span className={`rounded-full p-1.5 ${isIn ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
                         {isIn ? <ArrowDownLeft className="h-4 w-4" /> : <ArrowUpRight className="h-4 w-4" />}
@@ -163,7 +176,7 @@ export default function Payments() {
                       {isIn ? '+' : '−'}
                       {money(r.amount)}
                     </span>
-                  </Link>
+                  </div>
                 </li>
               )
             })}

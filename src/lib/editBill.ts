@@ -1,7 +1,7 @@
 import { supabase } from './supabase'
 import { openSlotWith, type EditInfo } from './draft'
 import type { Line } from '../components/LineList'
-import { initialPay } from '../components/PaymentBlock'
+import type { PayState } from '../components/PaymentBlock'
 
 /** Current stock of some products (for the "in stock" note on each line). */
 async function stockOf(ids: number[]) {
@@ -14,12 +14,21 @@ async function party(table: 'customers' | 'suppliers', id: number | null | undef
   return data
 }
 
+/** How a saved bill was paid, for the payment box: fully paid, or credit with what was paid so far. */
+function payOf(b: { total: number; paid_amount: number; payment_mode: string }): PayState {
+  const paid = Number(b.paid_amount)
+  const credit = paid < Number(b.total)
+  return { mode: b.payment_mode && b.payment_mode !== 'Credit' ? b.payment_mode : 'Cash', credit, paidNow: credit ? String(paid) : '' }
+}
+
 export interface SaleForEdit {
   id: number
   customer_id?: number | null
   discount: number
   note: string | null
   paid_amount: number
+  total: number
+  payment_mode: string
   sale_items: { product_id?: number | null; product_name: string; item_code: string | null; qty: number; price: number }[]
 }
 
@@ -41,7 +50,7 @@ export async function editSale(s: SaleForEdit) {
     customer: await party('customers', s.customer_id),
     discount: Number(s.discount) > 0 ? { value: String(Number(s.discount)), type: '₹' } : { value: '', type: '%' },
     note: s.note ?? '',
-    pay: initialPay,
+    pay: payOf(s),
     edit,
   })
   return items.length < s.sale_items.length // some products were deleted
@@ -59,6 +68,8 @@ export interface PurchaseForEdit {
   bill_discount_type?: string
   bill_tax_rate?: number
   paid_amount: number
+  total: number
+  payment_mode: string
   purchase_items?: {
     product_id?: number | null
     product_name: string
@@ -98,7 +109,7 @@ export async function editPurchase(p: PurchaseForEdit) {
     billDiscount: Number(p.bill_discount) > 0 ? { value: String(Number(p.bill_discount)), type: p.bill_discount_type === '₹' ? '₹' : '%' } : { value: '', type: '%' },
     billTax: Number(p.bill_tax_rate ?? 0),
     updateCost: true,
-    pay: initialPay,
+    pay: payOf(p),
     edit,
   })
   return items.length < all.length
