@@ -27,6 +27,7 @@ begin
 
   -- transactions first, then products; identities restart so bill no. 1 is next
   truncate table
+    public.whatsapp_messages,
     public.payments,
     public.sale_items, public.sales,
     public.purchase_items, public.purchases,

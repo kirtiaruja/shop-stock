@@ -17,8 +17,12 @@ interface Props {
   title?: string
 }
 
-// Formats found on shop products, plus QR.
-const NATIVE_FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'code_93', 'itf', 'codabar', 'qr_code']
+// Formats found on shop products and our own labels (CODE39), plus QR.
+// ITF, Codabar and Code 93 are left out: they "find" short false numbers in part of a label.
+const NATIVE_FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code']
+// A code counts only after it is read this many times in a row (stops one-frame misreads).
+const CONFIRM_READS = 2
+const CONFIRM_WINDOW_MS = 800
 // The same code counts again only after it has been out of view this long.
 const SAME_CODE_GAP_MS = 1200
 
@@ -66,6 +70,7 @@ export default function CameraScanner({ open, onClose, onDetect, continuous = tr
     let timer: number | undefined
     let zxingControls: { stop: () => void } | null = null
     let last = { code: '', seen: 0 }
+    let pending = { code: '', n: 0, at: 0 }
     const videoEl = videoRef.current
 
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -80,6 +85,10 @@ export default function CameraScanner({ open, onClose, onDetect, continuous = tr
       const code = raw.trim()
       if (!code || stopped) return
       const now = Date.now()
+      // must be read the same twice in a row before it counts
+      if (code === pending.code && now - pending.at < CONFIRM_WINDOW_MS) pending = { code, n: pending.n + 1, at: now }
+      else pending = { code, n: 1, at: now }
+      if (pending.n < CONFIRM_READS) return
       // still looking at the same barcode → don't add it again
       if (code === last.code && now - last.seen < SAME_CODE_GAP_MS) {
         last.seen = now
@@ -118,7 +127,7 @@ export default function CameraScanner({ open, onClose, onDetect, continuous = tr
         const Native = (window as unknown as { BarcodeDetector?: DetectorCtor }).BarcodeDetector
         const supported = Native ? await Native.getSupportedFormats().catch(() => [] as string[]) : []
         const formats = NATIVE_FORMATS.filter((f) => supported.includes(f))
-        if (Native && formats.includes('ean_13')) {
+        if (Native && formats.includes('ean_13') && formats.includes('code_39')) {
           const detector = new Native({ formats })
           const tick = async () => {
             if (stopped) return
@@ -150,9 +159,6 @@ export default function CameraScanner({ open, onClose, onDetect, continuous = tr
           BarcodeFormat.UPC_E,
           BarcodeFormat.CODE_128,
           BarcodeFormat.CODE_39,
-          BarcodeFormat.CODE_93,
-          BarcodeFormat.ITF,
-          BarcodeFormat.CODABAR,
           BarcodeFormat.QR_CODE,
         ])
         hints.set(DecodeHintType.TRY_HARDER, true)
