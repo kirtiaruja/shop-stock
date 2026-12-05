@@ -5,6 +5,7 @@ import { supabase, errMsg } from '../lib/supabase'
 import { money } from '../lib/format'
 import { CODE_RE, actualFromMrp, costFromFormula, loadCostFormula, priceCode, saveCostFormula } from '../lib/pricing'
 import { Button, Field, Input, Modal, Spinner, useToast } from './ui'
+import SearchSelect from './SearchSelect'
 
 const DEFAULT_SIZES = ['S', 'M', 'L', 'XL', 'XXL']
 const DEFAULT_INNER_SIZES = ['75CM', '80CM', '85CM', '90CM', '95CM', '100CM', '105CM', '110CM']
@@ -47,7 +48,7 @@ export interface WizardItem {
 }
 
 /** Calls wizard_barcode — shared with the handwritten-note reader. */
-export async function makeBarcode(p: { prefix: string; size: string; code: string; mrp: number; sale_price?: number | null; purchase_price?: number | null }) {
+export async function makeBarcode(p: { prefix: string; size: string; code: string; mrp: number; sale_price?: number | null; purchase_price?: number | null; subcategory?: string | null }) {
   const { data, error } = await supabase.rpc('wizard_barcode', { p })
   if (error) throw new Error(errMsg(error))
   return data as WizardResult
@@ -91,6 +92,8 @@ export default function BarcodeWizard({
   const [cost, setCost] = useState('')
   const [costEdited, setCostEdited] = useState(false)
   const [brandSearch, setBrandSearch] = useState('')
+  const [group, setGroup] = useState('')
+  const [groups, setGroups] = useState<string[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [ask, setAsk] = useState<Ask | null>(null)
@@ -234,6 +237,15 @@ export default function BarcodeWizard({
     if (!(parseFloat(price) > 0)) return setError('Enter the MRP')
     if (!CODE_RE.test(code)) return setError('Code must look like D50, A200 or Z60')
     if (Number(actual) > parseFloat(price)) return setError(`Selling price ₹${actual} is more than the MRP ₹${price}. Check the MRP decimals.`)
+    if (mode === 'innerwear') {
+      // innerwear group (90 Long, 100 Lining…): what this item + size already has, or a guess from its other sizes
+      supabase.rpc('wizard_group_for', { p_prefix: sel.prefix, p_size: sel.size }).then(({ data }) => setGroup((data as string | null) ?? ''))
+      if (groups === null)
+        // the groups tracked on the dashboard (Products → Dashboard groups)
+        supabase.rpc('subcategory_list').then(({ data }) =>
+          setGroups(((data ?? []) as { name: string; tracked: boolean }[]).filter((g) => g.tracked).map((g) => g.name)),
+        )
+    }
     go('details')
   }
   const sale = Number(actual) || 0
@@ -246,7 +258,8 @@ export default function BarcodeWizard({
     try {
       setBusy(true)
       setError('')
-      const r = await makeBarcode({ prefix: sel.prefix, size: sel.size, code, mrp: parseFloat(price), sale_price: sale || null, purchase_price: c })
+      const r = await makeBarcode({ prefix: sel.prefix, size: sel.size, code, mrp: parseFloat(price), sale_price: sale || null, purchase_price: c, subcategory: mode === 'innerwear' ? group.trim() || null : null })
+      if (mode === 'innerwear' && group.trim() && groups && !groups.includes(group.trim())) setGroups([...groups, group.trim()])
       onAdd({ result: r, qty: q, cost: c ?? (Number(r.product.purchase_price) || 0), desc: desc.trim() })
       toast(`${r.created ? 'New barcode' : 'Existing barcode'} ${r.barcode_number} · ${r.item_name} × ${q}`)
       setQty('1')
@@ -541,6 +554,11 @@ export default function BarcodeWizard({
                 MRP {money(parseFloat(price) || 0)} · sells at {money(sale)}
               </div>
             </div>
+            {mode === 'innerwear' && (
+              <Field label="Group subcategory (90 Long, 85 Long, 100 Lining…)">
+                <SearchSelect value={group} onChange={setGroup} options={groups ?? []} placeholder="Pick or type a new group" ariaLabel="Group" />
+              </Field>
+            )}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <Field label="Quantity received">
                 <Input autoFocus type="number" inputMode="numeric" min={1} value={qty} onChange={(e) => setQty(e.target.value)} />

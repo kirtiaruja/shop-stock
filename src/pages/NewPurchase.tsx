@@ -1,3 +1,4 @@
+import { productsChanged } from '../components/ProductHost'
 import { openBill } from '../components/BillModals'
 import { useState } from 'react'
 import { closeSlot, finishSlot, useDraft, useSlots, type EditInfo } from '../lib/draft'
@@ -158,6 +159,7 @@ function PurchaseBill({ slot }: { slot: string }) {
     reset()
     finishSlot('purchase', slot)
     cat.refresh(boughtIds)
+    productsChanged(boughtIds)
     openBill('purchase', Number(data))
   }
 

@@ -25,6 +25,9 @@ export interface Product {
   name: string
   item_code: string | null
   category: string | null
+  subcategory?: string | null
+  /** all subcategories (the first one is also in subcategory) */
+  subcategories?: string[]
   hsn: string | null
   mrp: number | null
   sale_price: number
@@ -45,7 +48,7 @@ export interface Product {
 /** What a salesman can see (no purchase price). */
 export type CatalogItem = Pick<
   Product,
-  'id' | 'name' | 'item_code' | 'category' | 'mrp' | 'sale_price' | 'discount_type' | 'sale_discount' | 'stock' | 'min_stock' | 'tax_rate' | 'base_unit'
+  'id' | 'name' | 'item_code' | 'category' | 'subcategories' | 'mrp' | 'sale_price' | 'discount_type' | 'sale_discount' | 'stock' | 'min_stock' | 'tax_rate' | 'base_unit'
 > & { purchase_price?: number }
 
 export interface Customer {

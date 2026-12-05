@@ -1,3 +1,4 @@
+import { productsChanged } from '../components/ProductHost'
 import { useState } from 'react'
 import { Printer, RotateCcw } from 'lucide-react'
 import { supabase, errMsg, type CatalogItem, type Customer } from '../lib/supabase'
@@ -103,6 +104,7 @@ function SaleBill({ slot }: { slot: string }) {
     const soldIds = [...lines.map((l) => l.product_id), ...(edit?.ids ?? [])]
     reset()
     cat.refresh(soldIds) // only the products on this bill, not the whole list
+    productsChanged(soldIds) // stock alerts / dashboard lists
   }
 
   /** receipt closed → close this bill's tab if other bills are waiting */

@@ -3,7 +3,7 @@ import { supabase, type CatalogItem } from './supabase'
 
 const PAGE = 1000
 const COST_COLS =
-  'id,name,item_code,category,mrp,sale_price,purchase_price,discount_type,sale_discount,stock,min_stock,tax_rate,base_unit,updated_at,archived'
+  'id,name,item_code,category,subcategories,mrp,sale_price,purchase_price,discount_type,sale_discount,stock,min_stock,tax_rate,base_unit,updated_at,archived'
 /** salesmen without purchase price; after this long the list is fully reloaded when the page opens again */
 const SALESMAN_FULL_RELOAD_MS = 15 * 60 * 1000
 

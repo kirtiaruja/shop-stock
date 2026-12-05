@@ -9,14 +9,24 @@ input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; marg
 input[type='number'] { -moz-appearance: textfield; }
 
 /* Printing a bill: show only the receipt */
+/* The bill for print + WhatsApp PDF: 170mm wide, centred at the top of an A4 page, compact
+   enough that a usual bill (up to ~8 items) fits in half the sheet, so two bills print on one A4. */
+.receipt-a4 { position: fixed; left: -10000px; top: 0; width: 170mm; background: #fff; }
+.receipt-a4 .receipt { max-width: none; width: 100%; font-size: 10.5px; line-height: 1.25; }
+.receipt-a4 .receipt .text-\[15px\] { font-size: 14px; }
+.receipt-a4 .receipt > :not(:first-child) { margin-top: 3px !important; }
+.receipt-a4 td, .receipt-a4 th { padding-top: 2px !important; padding-bottom: 2px !important; }
+.receipt-a4 .receipt > div > div, .receipt-a4 .receipt > div > div > div { padding-top: 3px; padding-bottom: 3px; }
+.receipt-a4 img { max-height: 40px !important; }
+.receipt-a4 .min-h-24 { min-height: 0; }
+.receipt-a4 * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
 @media print {
   @page { margin: 8mm; }
+  /* printing a bill: only the A4 copy, nothing else (so no blank second sheet) */
   html:has(body.printing-receipt), body.printing-receipt { background: #fff !important; }
-  body.printing-receipt * { visibility: hidden !important; }
-  body.printing-receipt #receipt,
-  body.printing-receipt #receipt * { visibility: visible !important; }
-  body.printing-receipt #receipt { position: fixed; left: 0; top: 0; width: 100%; max-width: none; }
-  body.printing-receipt #receipt * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body.printing-receipt > *:not(#receipt-print) { display: none !important; }
+  body.printing-receipt #receipt-print { display: block !important; position: static; left: 0; margin: 0 auto; }
   /* printing a list (e.g. purchase bills) */
   html:has(body.printing-list), body.printing-list { background: #fff !important; }
   body.printing-list * { visibility: hidden !important; }

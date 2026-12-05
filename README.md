@@ -10,7 +10,7 @@ Web app for your shop: sales and purchases using a barcode scanner, products (ad
 
 1. Go to <https://supabase.com>, sign up, and click **New project**. Pick the **Mumbai (ap-south-1)** region so it's fast from India. Save the database password somewhere safe.
 2. Open **SQL Editor → New query**, paste the whole of `supabase/schema.sql`, and click **Run**. You should see "Success". Then do the same, in order, with `supabase/002_credit_payments.sql` (credit, payments, suppliers) `supabase/003_product_history.sql` (item history and stock change log) and `supabase/004_barcode_wizard.sql` (barcode generator). All of these can safely be run again later.
-   Then run `supabase/006_remove_old_products.sql` (removing old products) and `supabase/008_purchase_tax_discount.sql` (purchase bill date, GST and discount per item), then `supabase/009_purchase_bill_discount.sql` (discount on the whole purchase bill), then `supabase/010_slash_sizes.sql` (sizes like S/80CM in the barcode wizard), then `supabase/011_purchase_bill_gst.sql` (GST on the purchase bill amount), then `supabase/012_edit_bills.sql` (edit saved bills and purchases), then `supabase/013_shop_profile.sql` (shop details on bills), then `supabase/014_opening_balances.sql` (opening balances from Vyapar), then `supabase/015_edit_paid.sql` (change paid / unpaid when editing), then `supabase/016_payment_date.sql` (payment date).
+   Then run `supabase/006_remove_old_products.sql` (removing old products) and `supabase/008_purchase_tax_discount.sql` (purchase bill date, GST and discount per item), then `supabase/009_purchase_bill_discount.sql` (discount on the whole purchase bill), then `supabase/010_slash_sizes.sql` (sizes like S/80CM in the barcode wizard), then `supabase/011_purchase_bill_gst.sql` (GST on the purchase bill amount), then `supabase/012_edit_bills.sql` (edit saved bills and purchases), then `supabase/013_shop_profile.sql` (shop details on bills), then `supabase/014_opening_balances.sql` (opening balances from Vyapar), then `supabase/015_edit_paid.sql` (change paid / unpaid when editing), then `supabase/016_payment_date.sql` (payment date), then `supabase/017_low_stock_board.sql` (running-low lists on the dashboard), then `supabase/018_categories.sql` (category + subcategory; run it again after the go-live import to fill them in), then `supabase/019_whatsapp.sql` (bills on WhatsApp — see *WhatsApp bills* below).
    After your products are imported (step 3), run `supabase/005_barcode_cleanup.sql` **once** — it adds the few labels the old Barcode Wizard printed that never reached StockPilot, and lists products that were renamed after their label was printed.
 3. Open **Project Settings → API** (or the **Connect** button) and copy:
    - **Project URL**
@@ -142,3 +142,29 @@ src/lib/                supabase client, auth/roles, product catalog cache, Exce
 src/components/         layout, scan box, bill lines, receipt, product & customer forms
 src/pages/              Dashboard, NewSale, Sales, NewPurchase, Purchases, Products, Customers, Users
 ```
+
+
+## WhatsApp bills
+
+Bills go out as a PDF from the shop's WhatsApp bill number through Meta's WhatsApp Cloud API (Meta app **StockPilot Bills**).
+Open a bill → **WhatsApp** → customer's number → **Send bill**. **Sales → WhatsApp** shows sent bills (sent / delivered / read / failed) and what customers write back.
+
+Server side (Supabase → **Edge Functions**):
+
+| Function | Verify JWT | What it does |
+|---|---|---|
+| `whatsapp-send` | ON | uploads the bill PDF to WhatsApp and sends the `shop_bill` template |
+| `whatsapp-webhook` | **OFF** | Meta calls it with delivery status and customer replies |
+
+Secrets (Edge Functions → **Secrets**) — never put these in the app or in `.env`:
+`WA_TOKEN` (system-user access token), optional `WA_PHONE_ID` (found automatically from the WhatsApp account if not set), `WA_APP_SECRET` (Meta app secret), `WA_VERIFY_TOKEN` (any long random text, same as in Meta → Webhooks), optional `WA_TEMPLATE` (default `shop_bill`) and `WA_TEMPLATE_LANG` (default `en`).
+
+Deploy (PowerShell, in the project folder; no Docker needed):
+
+```
+npx supabase login
+npx supabase functions deploy whatsapp-send --project-ref xzbwpdlvxaipazmnhuyn --use-api
+npx supabase functions deploy whatsapp-webhook --project-ref xzbwpdlvxaipazmnhuyn --use-api --no-verify-jwt
+```
+
+Meta webhook: callback URL `https://xzbwpdlvxaipazmnhuyn.supabase.co/functions/v1/whatsapp-webhook`, verify token = `WA_VERIFY_TOKEN`, subscribe to the **messages** field.

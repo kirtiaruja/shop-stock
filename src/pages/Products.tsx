@@ -1,3 +1,4 @@
+import { PRODUCTS_CHANGED } from '../components/ProductHost'
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Plus, Upload, Download, Pencil, Trash2, Search, Camera } from 'lucide-react'
@@ -34,6 +35,8 @@ export default function Products() {
   const pFilter = params.get('filter')
   const pNew = params.get('new')
   const pImport = params.get('import')
+  // ?sub=90 Long → only products with that subcategory
+  const sub = params.get('sub') ?? ''
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setFilter(pFilter === 'low' || pFilter === 'out' || ((pFilter === 'old' || pFilter === 'removed') && isManager) ? pFilter : 'all')
@@ -69,6 +72,13 @@ export default function Products() {
   // Same in-memory product list as New Sale / New Purchase: opening this page, searching,
   // filtering and paging download nothing once the list is loaded in this tab.
   const cat = useCatalog(isManager)
+  // a product edited from the bell / dashboard → refresh just that row here
+  const { refresh } = cat
+  useEffect(() => {
+    const h = (e: Event) => refresh((e as CustomEvent<number[]>).detail)
+    window.addEventListener(PRODUCTS_CHANGED, h)
+    return () => window.removeEventListener(PRODUCTS_CHANGED, h)
+  }, [refresh])
   const loading = cat.loading && !cat.items.length
 
   const filtered = useMemo(() => {
@@ -76,11 +86,17 @@ export default function Products() {
     return (cat.items as Product[]).filter((p) => {
       if (filter === 'out' && !(Number(p.stock) <= 0)) return false
       if (filter === 'low' && !(Number(p.stock) <= Number(p.min_stock))) return false
+      if (sub && !(p.subcategories ?? []).some((x) => x.toLowerCase() === sub.toLowerCase())) return false
       if (!words.length) return true
-      const hay = `${p.name} ${p.item_code ?? ''} ${p.category ?? ''}`.toLowerCase()
+      const hay = `${p.name} ${p.item_code ?? ''} ${p.category ?? ''} ${(p.subcategories ?? []).join(' ')}`.toLowerCase()
       return words.every((w) => hay.includes(w))
     })
-  }, [cat.items, term, filter])
+  }, [cat.items, term, filter, sub])
+  const subOptions = useMemo(() => {
+    const m = new Map<string, string>()
+    for (const p of cat.items as Product[]) for (const x of p.subcategories ?? []) if (!m.has(x.toLowerCase())) m.set(x.toLowerCase(), x)
+    return [...m.values()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+  }, [cat.items])
   const count = filtered.length
   const rows = filtered.slice(page * PAGE, page * PAGE + PAGE)
 
@@ -177,6 +193,28 @@ export default function Products() {
           {isManager && <option value="old">Old names, no stock left</option>}
           {isManager && <option value="removed">Removed products</option>}
         </Select>
+        {filter !== 'old' && filter !== 'removed' && (
+          <Select
+            value={sub}
+            aria-label="Subcategory"
+            onChange={(e) => {
+              const next = new URLSearchParams(params)
+              if (e.target.value) next.set('sub', e.target.value)
+              else next.delete('sub')
+              setParams(next, { replace: true })
+              setPage(0)
+            }}
+            className="sm:w-56"
+          >
+            <option value="">All subcategories</option>
+            {sub && !subOptions.includes(sub) && <option value={sub}>{sub}</option>}
+            {subOptions.map((x) => (
+              <option key={x} value={x}>
+                {x}
+              </option>
+            ))}
+          </Select>
+        )}
       </div>
 
       {filter === 'old' || filter === 'removed' ? (
@@ -210,7 +248,10 @@ export default function Products() {
                     <tr key={p.id} className="cursor-pointer hover:bg-slate-50" onClick={() => setViewing(p)} title="View item details">
                       <td className="max-w-xs truncate px-4 py-2 font-medium text-slate-800">{p.name}</td>
                       <td className="px-4 py-2 text-slate-600">{p.item_code || '—'}</td>
-                      <td className="max-w-[12rem] truncate px-4 py-2 text-slate-600">{p.category || '—'}</td>
+                      <td className="max-w-[14rem] px-4 py-2 text-slate-600">
+                        <div className="truncate">{p.category || '—'}</div>
+                        {!!p.subcategories?.length && <div className="truncate text-xs text-slate-400">{p.subcategories.join(' · ')}</div>}
+                      </td>
                       <td className="px-4 py-2 text-right text-slate-600">{p.mrp != null ? money(p.mrp) : '—'}</td>
                       <td className="px-4 py-2 text-right">{money(p.sale_price)}</td>
                       {isManager && <td className="px-4 py-2 text-right text-slate-600">{money(p.purchase_price)}</td>}
@@ -250,6 +291,7 @@ export default function Products() {
                     <div className="truncate text-sm font-medium">{p.name}</div>
                     <div className="text-xs text-slate-500">
                       {p.item_code || 'no code'} · {money(p.sale_price)}
+                      {!!p.subcategories?.length && ` · ${p.subcategories.join(', ')}`}
                       {isManager && ` · cost ${money(p.purchase_price)}`}
                     </div>
                   </div>

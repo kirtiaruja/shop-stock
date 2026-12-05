@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react'
 import { supabase, errMsg, type Product } from '../lib/supabase'
-import { Camera } from 'lucide-react'
+import { Camera, X } from 'lucide-react'
 import { Button, Field, Input, Modal, Select, useToast } from './ui'
 import CameraScanner from './CameraScanner'
+import SearchSelect from './SearchSelect'
 import { beep } from '../lib/beep'
 
-type FormState = Record<keyof Omit<Product, 'id'>, string>
+type FormState = Record<keyof Omit<Product, 'id' | 'subcategories'>, string>
 
 const empty: FormState = {
   name: '',
   item_code: '',
   category: '',
+  subcategory: '',
   hsn: '',
   mrp: '',
   sale_price: '',
@@ -55,11 +57,27 @@ export default function ProductForm({
   const [more, setMore] = useState(false)
   const [busy, setBusy] = useState(false)
   const [camera, setCamera] = useState(false)
+  // a product can have several subcategories (LEHAR + 90 Long…)
+  const [subs, setSubs] = useState<string[]>([])
+  const [subInput, setSubInput] = useState('')
+  const addSub = (v: string) => {
+    const t = v.trim()
+    if (t && !subs.some((x) => x.toLowerCase() === t.toLowerCase())) setSubs([...subs, t])
+    setSubInput('')
+  }
+  // category → subcategory lists (wizard categories + what products already use; Innerwear → groups)
+  const [cats, setCats] = useState<{ category: string; subcategories: string[] }[]>([])
+  useEffect(() => {
+    if (!open) return
+    supabase.rpc('product_categories').then(({ data }) => setCats(Array.isArray(data) ? data : []))
+  }, [open])
 
   useEffect(() => {
     if (open) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setF(editing ? toForm(editing) : { ...empty, item_code: initialCode })
+      setSubs(editing ? (editing.subcategories?.length ? editing.subcategories : editing.subcategory ? [editing.subcategory] : []) : [])
+      setSubInput('')
       setMore(false)
     }
   }, [open, editing, initialCode])
@@ -73,6 +91,8 @@ export default function ProductForm({
       name: f.name.trim(),
       item_code: textOrNull(f.item_code),
       category: textOrNull(f.category),
+      // a subcategory typed but not added yet counts too
+      subcategories: subInput.trim() && !subs.some((x) => x.toLowerCase() === subInput.trim().toLowerCase()) ? [...subs, subInput.trim()] : subs,
       hsn: textOrNull(f.hsn),
       mrp: numOrNull(f.mrp),
       sale_price: Number(f.sale_price) || 0,
@@ -119,27 +139,61 @@ export default function ProductForm({
             </p>
           )}
         </div>
-        <Field label="Item code / barcode" hint="Scan the barcode into this box">
-          <div className="flex gap-2">
-            <Input value={f.item_code} onChange={set('item_code')} onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()} />
-            <Button variant="secondary" className="shrink-0 px-3" onClick={() => setCamera(true)} title="Scan with camera">
-              <Camera className="h-4 w-4" />
-            </Button>
-          </div>
-          <CameraScanner
-            open={camera}
-            continuous={false}
-            title="Scan the item's barcode"
-            onClose={() => setCamera(false)}
-            onDetect={(code) => {
-              beep(true)
-              setF((s) => ({ ...s, item_code: code }))
-            }}
-          />
-        </Field>
-        <Field label="Category">
-          <Input value={f.category} onChange={set('category')} />
-        </Field>
+        <div className="sm:col-span-2">
+          <Field label="Item code / barcode" hint="Scan the barcode into this box">
+            <div className="flex gap-2">
+              <Input value={f.item_code} onChange={set('item_code')} onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()} />
+              <Button variant="secondary" className="shrink-0 px-3" onClick={() => setCamera(true)} title="Scan with camera">
+                <Camera className="h-4 w-4" />
+              </Button>
+            </div>
+            <CameraScanner
+              open={camera}
+              continuous={false}
+              title="Scan the item's barcode"
+              onClose={() => setCamera(false)}
+              onDetect={(code) => {
+                beep(true)
+                setF((s) => ({ ...s, item_code: code }))
+              }}
+            />
+          </Field>
+        </div>
+          <Field label="Category">
+            <SearchSelect
+              value={f.category}
+              onChange={(v) => setF((x) => ({ ...x, category: v }))}
+              options={cats.map((c) => c.category)}
+              placeholder="Shirt, Jeans, Trousers…"
+              ariaLabel="Category"
+            />
+          </Field>
+          <Field label="Subcategories" hint="Add as many as you like, e.g. LEHAR + 90 Long. Pick which ones the dashboard tracks in Products → Dashboard groups.">
+            <div className="space-y-2">
+              {subs.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {subs.map((x) => (
+                    <span key={x} className="inline-flex items-center gap-1 rounded-full bg-indigo-50 py-0.5 pl-2.5 pr-1 text-sm text-indigo-800">
+                      {x}
+                      <button type="button" onClick={() => setSubs(subs.filter((y) => y !== x))} className="rounded-full p-0.5 hover:bg-indigo-100" aria-label={`Remove ${x}`}>
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+              <SearchSelect
+                value={subInput}
+                onChange={setSubInput}
+                onPick={addSub}
+                options={(cats.find((c) => c.category.toLowerCase() === f.category.trim().toLowerCase())?.subcategories ?? []).filter(
+                  (o) => !subs.some((x) => x.toLowerCase() === o.toLowerCase()),
+                )}
+                placeholder={f.category.trim().toLowerCase() === 'innerwear' ? 'Add: 90 Long, 85 RN WH, 100 Lining…' : 'Add: Regular, APPL…'}
+                ariaLabel="Add subcategory"
+              />
+            </div>
+          </Field>
         <Field label="Sale price *">
           <Input type="number" inputMode="decimal" value={f.sale_price} onChange={set('sale_price')} />
         </Field>
@@ -149,7 +203,16 @@ export default function ProductForm({
         <Field label="MRP">
           <Input type="number" inputMode="decimal" value={f.mrp} onChange={set('mrp')} />
         </Field>
-        <Field label={editing ? 'Current stock' : 'Opening stock'} hint={editing ? 'Changing this adjusts stock directly' : undefined}>
+        <Field
+          label={editing ? 'Stock (correct it if wrong)' : 'Opening stock'}
+          hint={
+            editing
+              ? Number(f.stock) !== Number(editing.stock)
+                ? `Was ${Number(editing.stock)} → now ${Number(f.stock) || 0}: saved as a stock correction (${Number(f.stock) - Number(editing.stock) > 0 ? '+' : ''}${Math.round((Number(f.stock) - Number(editing.stock)) * 1000) / 1000})`
+                : 'Count the pieces in the shop and type the real number'
+              : undefined
+          }
+        >
           <Input type="number" inputMode="decimal" value={f.stock} onChange={set('stock')} />
         </Field>
         <Field label="Minimum stock" hint="Shows as low stock at or below this">

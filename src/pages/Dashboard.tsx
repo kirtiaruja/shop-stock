@@ -1,11 +1,12 @@
 import { BILLS_CHANGED, openBill } from '../components/BillModals'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle } from 'lucide-react'
-import { supabase, type CatalogItem } from '../lib/supabase'
+import LowStockBoard from '../components/LowStockBoard'
+import InnerwearGroups from '../components/InnerwearGroups'
+import { supabase } from '../lib/supabase'
 import { usePermissions, useAuth } from '../lib/auth'
-import { money, qty, dateTime } from '../lib/format'
-import { Card, PageHeader, Spinner, StockBadge } from '../components/ui'
+import { money, dateTime } from '../lib/format'
+import { Card, PageHeader, Spinner } from '../components/ui'
 
 interface Stats {
   today_total: number
@@ -31,21 +32,19 @@ export default function Dashboard() {
   const { isManager } = usePermissions()
   const { profile } = useAuth()
   const [stats, setStats] = useState<Stats | null>(null)
-  const [low, setLow] = useState<CatalogItem[]>([])
+  const [reload, setReload] = useState(0)
   const [recent, setRecent] = useState<SaleRow[]>([])
   const [err, setErr] = useState<string | null>(null)
 
   useEffect(() => {
     const load = async () => {
-      const [s, l, r] = await Promise.all([
+      const [s, r] = await Promise.all([
         supabase.rpc('dashboard_stats'),
-        // stock at or below its minimum, lowest first
-        supabase.from('product_catalog').select('*').eq('is_low', true).order('stock').limit(10),
         supabase.from('sales').select('id,customer_name,total,due_amount,created_at').order('created_at', { ascending: false }).limit(6),
       ])
       if (s.error) setErr(s.error.message)
       setStats(s.data as Stats)
-      setLow((l.data ?? []) as CatalogItem[])
+      setReload((n) => n + 1)
       setRecent((r.data ?? []) as SaleRow[])
     }
     load()
@@ -103,25 +102,8 @@ export default function Dashboard() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <div className="flex items-center gap-2 border-b border-slate-100 px-4 py-3 font-medium">
-            <AlertTriangle className="h-4 w-4 text-amber-500" /> Low stock
-          </div>
-          {low.length === 0 ? (
-            <p className="p-4 text-sm text-slate-500">Nothing is running low.</p>
-          ) : (
-            <ul className="divide-y divide-slate-100">
-              {low.map((p) => (
-                <li key={p.id} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
-                  <span className="min-w-0 truncate">{p.name}</span>
-                  <span className="flex shrink-0 items-center gap-2 text-xs text-slate-500">
-                    min {qty(p.min_stock)} <StockBadge stock={p.stock} min={p.min_stock} />
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
+        {/* innerwear stock per group (90 Long, 100 Lining…) — near the top */}
+        <InnerwearGroups reloadKey={reload} />
         <Card>
           <div className="border-b border-slate-100 px-4 py-3 font-medium">Recent bills</div>
           {recent.length === 0 ? (
@@ -146,6 +128,9 @@ export default function Dashboard() {
           )}
         </Card>
       </div>
+
+      {/* everything else — last, after scrolling */}
+      <LowStockBoard innerwear={false} title="Other products running low" reloadKey={reload} />
     </div>
   )
 }

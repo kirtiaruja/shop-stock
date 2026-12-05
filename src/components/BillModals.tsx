@@ -2,13 +2,15 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { Pencil, Printer, Trash2 } from 'lucide-react'
+import { Download, Pencil, Printer, Trash2 } from 'lucide-react'
 import { editPurchase, editSale } from '../lib/editBill'
 import { supabase, errMsg } from '../lib/supabase'
 import { usePermissions } from '../lib/auth'
 import { money, qty, dateTime } from '../lib/format'
 import Receipt, { printReceipt, type SaleDetail } from './Receipt'
 import BillPayments from './BillPayments'
+import WhatsAppBill from './WhatsAppBill'
+import { billPdfBase64 } from '../lib/billPdf'
 import { Button, Modal, Spinner, useToast } from './ui'
 
 export interface PurchaseItem {
@@ -91,6 +93,7 @@ export function SaleBillModal({ id, onClose, onChanged }: BillModalProps) {
   const toast = useToast()
   const nav = useNavigate()
   const [tick, setTick] = useState(0)
+  const [pdfBusy, setPdfBusy] = useState(false)
   const detail = useBill<SaleDetail>('sales', 'sale_items', id, tick)
 
   const remove = async () => {
@@ -151,6 +154,30 @@ export function SaleBillModal({ id, onClose, onChanged }: BillModalProps) {
             <Button variant="secondary" className="flex-1" onClick={printReceipt}>
               <Printer className="h-4 w-4" /> Print
             </Button>
+            <Button
+              variant="secondary"
+              title="Download PDF"
+              aria-label="Download PDF"
+              loading={pdfBusy}
+              onClick={async () => {
+                setPdfBusy(true)
+                try {
+                  const b64 = await billPdfBase64()
+                  const a = document.createElement('a')
+                  a.href = `data:application/pdf;base64,${b64}`
+                  a.download = `Bill-${detail.id}.pdf`
+                  a.click()
+                } catch (e) {
+                  toast(errMsg(e), false)
+                } finally {
+                  setPdfBusy(false)
+                }
+              }}
+            >
+              {!pdfBusy && <Download className="h-4 w-4" />}
+              <span className="hidden sm:inline">PDF</span>
+            </Button>
+            {!detail.is_opening && <WhatsAppBill sale={detail} />}
             <Button className="flex-1" onClick={onClose}>
               Close
             </Button>

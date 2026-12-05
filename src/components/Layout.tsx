@@ -1,3 +1,5 @@
+import NotificationBell from './NotificationBell'
+import { ProductHost } from './ProductHost'
 import { BillHost } from './BillModals'
 import { useDraftItems } from '../lib/draft'
 import QuickPayment from './QuickPayment'
@@ -45,6 +47,7 @@ const NAV: Group[] = [
     items: [
       { to: '/sale/new', label: 'New sale', who: 'staff' },
       { to: '/sales', label: 'All sales', who: 'staff' },
+      { to: '/whatsapp', label: 'WhatsApp', who: 'staff' },
     ],
   },
   {
@@ -69,6 +72,7 @@ const NAV: Group[] = [
       { to: '/products?new=1', label: 'Add product', who: 'manager' },
       { to: '/products?import=1', label: 'Import from Excel', who: 'manager' },
       { to: '/products?filter=old', label: 'Old names, no stock', who: 'manager' },
+      { to: '/groups', label: 'Dashboard groups', who: 'manager' },
     ],
   },
   {
@@ -229,7 +233,7 @@ export default function Layout() {
     ) : null
   const [payKind, setPayKind] = useState<'sale' | 'purchase' | null>(null)
   const quick = (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-1.5 sm:gap-2">
       <Link
         to="/sale/new"
         className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-2 text-sm font-medium text-white sm:gap-1.5 sm:px-3 ${pathname === '/sale/new' ? 'bg-indigo-800' : 'bg-indigo-600 hover:bg-indigo-700'}`}
@@ -248,18 +252,22 @@ export default function Layout() {
       )}
       <button
         onClick={() => setPayKind('sale')}
-        className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-50 sm:px-3"
+        className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-50 sm:px-3"
         title="Payment in: a customer pays a due bill"
+        aria-label="Payment In"
       >
-        <ArrowDownLeft className="h-4 w-4" /> <span className="hidden md:inline">Payment</span> In
+        <ArrowDownLeft className="h-4 w-4" /> <span className="hidden md:inline">Payment</span>
+        <span className="hidden sm:inline">In</span>
       </button>
       {isManager && (
         <button
           onClick={() => setPayKind('purchase')}
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-2 text-sm font-medium text-red-600 hover:bg-red-50 sm:px-3"
+          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2 py-2 text-sm font-medium text-red-600 hover:bg-red-50 sm:px-3"
           title="Payment out: pay a supplier's due purchase"
+          aria-label="Payment Out"
         >
-          <ArrowUpRight className="h-4 w-4" /> <span className="hidden md:inline">Payment</span> Out
+          <ArrowUpRight className="h-4 w-4" /> <span className="hidden md:inline">Payment</span>
+          <span className="hidden sm:inline">Out</span>
         </button>
       )}
       <QuickPayment kind={payKind ?? 'sale'} open={!!payKind} onClose={() => setPayKind(null)} />
@@ -279,7 +287,10 @@ export default function Layout() {
           </button>
           <span className="hidden font-semibold text-slate-900 min-[400px]:inline lg:hidden">StockPilot</span>
         </div>
-        {quick}
+        <div className="flex items-center gap-1 sm:gap-2">
+          <NotificationBell />
+          {quick}
+        </div>
       </header>
 
       {/* phone menu */}
@@ -299,6 +310,7 @@ export default function Layout() {
         <Outlet />
       </main>
       <BillHost />
+      <ProductHost />
 
       {/* phone bottom bar */}
       <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-slate-200 bg-white lg:hidden print:hidden">
