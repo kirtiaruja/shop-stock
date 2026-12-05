@@ -1,6 +1,6 @@
 import { productsChanged } from '../components/ProductHost'
 import { useState } from 'react'
-import { Printer, RotateCcw } from 'lucide-react'
+import { MessageCircle, Printer, RotateCcw } from 'lucide-react'
 import { supabase, errMsg, type CatalogItem, type Customer } from '../lib/supabase'
 import { useCatalog } from '../lib/catalog'
 import { closeSlot, finishSlot, useDraft, useSlots, type EditInfo } from '../lib/draft'
@@ -15,6 +15,7 @@ import CustomerPicker from '../components/CustomerPicker'
 import PaymentBlock, { initialPay, paidAmount, type PayState } from '../components/PaymentBlock'
 import Receipt, { printReceipt, type SaleDetail } from '../components/Receipt'
 import { Button, Card, Field, Input, Modal, PageHeader, Spinner, useToast } from '../components/ui'
+import { autoSendDefault, enqueueBill, setAutoSendDefault, validPhone } from '../lib/waQueue'
 
 /** Selling price after the product's default discount (from your Excel). */
 function defaultPrice(p: CatalogItem) {
@@ -40,6 +41,9 @@ function SaleBill({ slot }: { slot: string }) {
   const [note, setNote] = useDraft(slot, 'note', '')
   /** set when this tab is editing a saved bill */
   const [edit, setEdit] = useDraft<EditInfo | null>(slot, 'edit', null)
+  /** send the bill on WhatsApp after saving (in the background) */
+  const [waOn, setWaOn] = useDraft<boolean>(slot, 'waOn', autoSendDefault())
+  const [waPhone, setWaPhone] = useDraft(slot, 'waPhone', '')
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<SaleDetail | null>(null)
 
@@ -71,7 +75,10 @@ function SaleBill({ slot }: { slot: string }) {
     setNote('')
     setPay(initialPay)
     setEdit(null)
+    setWaOn(autoSendDefault())
+    setWaPhone('')
   }
+  const waReady = waOn && !edit && validPhone(waPhone)
 
   const save = async () => {
     if (!lines.length) return toast('Add at least one item', false)
@@ -79,6 +86,7 @@ function SaleBill({ slot }: { slot: string }) {
     if (lines.some((l) => !(l.rate > 0)) && !confirm('Some items have price 0. Save the bill anyway?')) return
     if (tooMuch) return toast('Discount is more than the bill amount', false)
     if (paid < total && !customer) return toast('Select a customer for a credit (udhaar) bill', false)
+    if (waOn && !edit && waPhone.trim() && !validPhone(waPhone)) return toast('WhatsApp number looks wrong — enter 10 digits, or turn WhatsApp off', false)
     setBusy(true)
     const body = {
         customer_id: customer?.id ?? null,
@@ -99,7 +107,15 @@ function SaleBill({ slot }: { slot: string }) {
     const { data: sale } = await supabase.from('sales').select('*, sale_items(*)').eq('id', data).single()
     setBusy(false)
     const due = round2(total - paid)
-    toast(`Bill #${data} ${edit ? 'updated' : 'saved'}${giveBack > 0 ? ` — give back ${money(giveBack)}` : due > 0 ? ` — ${money(due)} due` : ''}`)
+    // WhatsApp: queue it; it goes out in the background while you carry on billing
+    if (waReady) {
+      enqueueBill(data as number, waPhone)
+      if (customer && !customer.contact) supabase.from('customers').update({ contact: waPhone.trim() }).eq('id', customer.id).then(() => {})
+    }
+    toast(
+      `Bill #${data} ${edit ? 'updated' : 'saved'}${giveBack > 0 ? ` — give back ${money(giveBack)}` : due > 0 ? ` — ${money(due)} due` : ''}` +
+        (waReady ? ' · sending on WhatsApp' : ''),
+    )
     setDone(sale as SaleDetail)
     const soldIds = [...lines.map((l) => l.product_id), ...(edit?.ids ?? [])]
     reset()
@@ -140,8 +156,50 @@ function SaleBill({ slot }: { slot: string }) {
 
         <Card className="h-fit space-y-4 p-4 lg:sticky lg:top-6">
           <Field label="Customer">
-            <CustomerPicker value={customer} onChange={setCustomer} />
+            <CustomerPicker
+              value={customer}
+              onChange={(c) => {
+                setCustomer(c)
+                if (c?.contact) setWaPhone(c.contact)
+                else if (!c) setWaPhone('')
+              }}
+            />
           </Field>
+          {!edit && (
+            <div className="space-y-2 rounded-lg border border-slate-200 p-2.5">
+              <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-green-600"
+                  checked={waOn}
+                  onChange={(e) => {
+                    setWaOn(e.target.checked)
+                    setAutoSendDefault(e.target.checked)
+                  }}
+                />
+                <MessageCircle className="h-4 w-4 text-green-600" /> Send bill on WhatsApp
+              </label>
+              {waOn && (
+                <>
+                  <Input
+                    type="tel"
+                    inputMode="tel"
+                    value={waPhone}
+                    onChange={(e) => setWaPhone(e.target.value)}
+                    placeholder="Customer's mobile (10 digits)"
+                    aria-label="WhatsApp number"
+                  />
+                  <p className="text-xs text-slate-500">
+                    {validPhone(waPhone)
+                      ? 'Goes out automatically when you save — keep billing, it sends in the background.'
+                      : waPhone.trim()
+                        ? 'Enter a 10-digit mobile number.'
+                        : 'No number → the bill is just saved, not sent.'}
+                  </p>
+                </>
+              )}
+            </div>
+          )}
           <Field label="Discount (type % or ₹)">
             <DiscountBox base={subtotal} value={discount} onChange={setDiscount} invalid={tooMuch} />
           </Field>

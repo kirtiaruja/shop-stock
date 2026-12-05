@@ -4,6 +4,8 @@ import { supabase, errMsg } from '../lib/supabase'
 import { dateTime } from '../lib/format'
 import { openBill } from '../components/BillModals'
 import { WaStatus } from '../components/WhatsAppBill'
+import { removeBill, retryBill, useWaQueue } from '../lib/waQueue'
+import { Loader2, RotateCcw, X } from 'lucide-react'
 import { Badge, Card, Empty, PageHeader, Spinner } from '../components/ui'
 
 interface Reply {
@@ -48,6 +50,7 @@ export default function WhatsApp() {
     return () => clearInterval(t)
   }, [])
 
+  const queue = useWaQueue()
   const newCount = (replies ?? []).filter((r) => !r.seen).length
   const tabCls = (on: boolean) => `rounded-md px-3 py-1.5 text-sm font-medium ${on ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`
 
@@ -57,6 +60,45 @@ export default function WhatsApp() {
         title="WhatsApp"
         subtitle="Bills sent from the shop's WhatsApp bill number, and messages customers send back to it."
       />
+      {queue.length > 0 && (
+        <Card className="overflow-hidden">
+          <div className="border-b border-slate-100 bg-slate-50 px-4 py-2 text-xs font-medium text-slate-500">
+            Waiting to send ({queue.length}) — goes out in the background while StockPilot is open
+          </div>
+          <ul className="divide-y divide-slate-100">
+            {queue.map((j) => (
+              <li key={j.saleId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm">
+                <button className="font-medium text-indigo-600 hover:underline" onClick={() => openBill('sale', j.saleId)}>
+                  Bill #{j.saleId}
+                </button>
+                <span className="font-mono text-xs text-slate-600">{j.phone}</span>
+                <span className="ml-auto inline-flex items-center gap-1 text-xs">
+                  {j.state === 'failed' ? (
+                    <span className="text-red-600">Not sent</span>
+                  ) : j.state === 'sending' ? (
+                    <span className="inline-flex items-center gap-1 text-green-700"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Sending…</span>
+                  ) : j.tries > 0 ? (
+                    <span className="text-amber-600">Will try again ({j.tries}/6)</span>
+                  ) : (
+                    <span className="text-slate-500">In line</span>
+                  )}
+                </span>
+                {j.state === 'failed' && (
+                  <button className="rounded p-1 text-slate-500 hover:bg-slate-100" title="Try again" aria-label="Try again" onClick={() => retryBill(j.saleId)}>
+                    <RotateCcw className="h-4 w-4" />
+                  </button>
+                )}
+                {j.state !== 'sending' && (
+                  <button className="rounded p-1 text-slate-400 hover:bg-slate-100" title="Don't send" aria-label="Don't send" onClick={() => removeBill(j.saleId)}>
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+                {j.error && <p className="w-full text-xs text-red-600">{j.error}</p>}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
       <div className="flex gap-1">
         <button className={tabCls(tab === 'replies')} onClick={() => setTab('replies')}>
           Customer replies {newCount > 0 && <Badge tone="green">{newCount} new</Badge>}

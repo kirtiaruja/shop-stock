@@ -25,7 +25,7 @@ export interface SaleDetail {
 const rs = (v: number | string) => money(Number(v)).replace('₹', '₹ ')
 
 /** Sale bill in the Vyapar invoice layout: separate boxes for title, shop, bill-to, items, totals, terms + signature. */
-export default function Receipt({ sale }: { sale: SaleDetail }) {
+export default function Receipt({ sale, domId = 'receipt' }: { sale: SaleDetail; domId?: string }) {
   const shop = useShop()
   const totalQty = sale.sale_items.reduce((s, it) => s + Number(it.qty), 0)
   const d = new Date(sale.created_at)
@@ -33,7 +33,7 @@ export default function Receipt({ sale }: { sale: SaleDetail }) {
   const cell = 'border border-slate-800 px-1.5 py-1'
   const tint = 'bg-[#eef2f8]'
   return (
-    <div id="receipt" className="receipt mx-auto w-full max-w-[210mm] space-y-1.5 bg-white text-[11px] leading-snug text-black">
+    <div id={domId} className="receipt mx-auto w-full max-w-[210mm] space-y-1.5 bg-white text-[11px] leading-snug text-black">
       <div className={`${box} py-1 text-center text-[12px] font-semibold`}>Invoice</div>
 
       {/* shop + date */}
@@ -138,8 +138,8 @@ export default function Receipt({ sale }: { sale: SaleDetail }) {
  * The bill for printing and for the WhatsApp PDF (top of an A4 page, like Vyapar): a copy of the bill on screen,
  * drawn at a fixed width (see .receipt-a4 in index.css) so it fills the page with readable text.
  */
-export function a4Copy(): HTMLElement | null {
-  const src = document.getElementById('receipt')
+export function a4Copy(from?: HTMLElement | null): HTMLElement | null {
+  const src = from ?? document.getElementById('receipt')
   if (!src) return null
   const copy = src.cloneNode(true) as HTMLElement
   copy.removeAttribute('id')

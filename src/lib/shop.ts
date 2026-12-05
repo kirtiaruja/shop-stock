@@ -39,7 +39,7 @@ let current: ShopProfile = (() => {
     return fallback
   }
 })()
-let checked = false
+let checked: Promise<void> | null = null
 const subs = new Set<(p: ShopProfile) => void>()
 
 function set(p: ShopProfile) {
@@ -53,9 +53,14 @@ function set(p: ShopProfile) {
 }
 
 /** Once per visit: ask only for "last changed" (tiny); download logo etc. only if it changed. */
-async function check() {
-  if (checked) return
-  checked = true
+function check(): Promise<void> {
+  if (!checked) checked = load().catch(() => {})
+  return checked
+}
+/** resolves once the shop details are up to date (for bills made in the background) */
+export const shopReady = () => check()
+
+async function load() {
   const { data } = await supabase.from('shop_profile').select('updated_at').eq('id', 1).maybeSingle()
   if (!data || data.updated_at === current.updated_at) return
   const { data: full } = await supabase.from('shop_profile').select('*').eq('id', 1).maybeSingle()

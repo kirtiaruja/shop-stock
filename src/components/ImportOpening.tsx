@@ -51,6 +51,8 @@ export default function ImportOpening({ open, onClose, onDone }: { open: boolean
   const [file, setFile] = useState('')
   const [asOf, setAsOf] = useState(today)
   const [busy, setBusy] = useState(false)
+  /** also add parties with ₹0 as customers (name + mobile) */
+  const [withZero, setWithZero] = useState(true)
 
   const pick = async (f: File | undefined) => {
     if (!f) return
@@ -62,19 +64,39 @@ export default function ImportOpening({ open, onClose, onDone }: { open: boolean
     }
   }
   const withDue = rows.filter((r) => r.payable > 0 || r.receivable > 0)
+  const noDue = rows.filter((r) => !(r.payable > 0 || r.receivable > 0))
   const toPay = rows.reduce((s, r) => s + r.payable, 0)
   const toGet = rows.reduce((s, r) => s + r.receivable, 0)
 
   const run = async () => {
     setBusy(true)
-    const { data, error } = await supabase.rpc('import_opening_balances', { p_rows: withDue, p_as_of: asOf })
+    const parts: string[] = []
+    if (withDue.length) {
+      const { data, error } = await supabase.rpc('import_opening_balances', { p_rows: withDue, p_as_of: asOf })
+      if (error) {
+        setBusy(false)
+        return toast(errMsg(error), false)
+      }
+      const d = data as { suppliers: number; customers: number; to_pay: number; to_receive: number; updated: number }
+      parts.push(
+        `Opening balances saved: ${d.suppliers} suppliers (${money(d.to_pay)} to pay), ${d.customers} customers (${money(d.to_receive)} to receive)` +
+          (d.updated ? ` · ${d.updated} updated` : ''),
+      )
+    }
+    if (withZero && noDue.length) {
+      const { data, error } = await supabase.rpc('import_party_contacts', { p_rows: noDue })
+      if (error) {
+        setBusy(false)
+        return toast(
+          error.message.includes('import_party_contacts') ? 'Run supabase/020_import_contacts.sql in Supabase first' : errMsg(error),
+          false,
+        )
+      }
+      const c = data as { added: number; phones_filled: number }
+      parts.push(`${c.added} more customers added` + (c.phones_filled ? `, ${c.phones_filled} mobiles filled in` : ''))
+    }
     setBusy(false)
-    if (error) return toast(errMsg(error), false)
-    const d = data as { suppliers: number; customers: number; to_pay: number; to_receive: number; updated: number }
-    toast(
-      `Opening balances saved: ${d.suppliers} suppliers (${money(d.to_pay)} to pay), ${d.customers} customers (${money(d.to_receive)} to receive)` +
-        (d.updated ? ` · ${d.updated} updated` : ''),
-    )
+    toast(parts.join(' · '))
     setRows([])
     setFile('')
     onDone()
@@ -86,7 +108,8 @@ export default function ImportOpening({ open, onClose, onDone }: { open: boolean
       <div className="space-y-4">
         <p className="text-sm text-slate-600">
           From Vyapar: <b>Reports → Party Report → Excel</b>. Each party's balance is added as one <b>"Opening balance"</b> entry on their account — no
-          stock changes. Parties not in StockPilot yet are added. Importing again updates the amounts instead of adding them twice.
+          stock changes. Parties not in StockPilot yet are added with their mobile number. Importing again updates the amounts instead of adding them
+          twice.
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Party Report (Excel)">
@@ -140,7 +163,15 @@ export default function ImportOpening({ open, onClose, onDone }: { open: boolean
                 </tbody>
               </table>
             </div>
-            {rows.length > withDue.length && <p className="text-xs text-slate-500">{rows.length - withDue.length} parties with ₹0 are skipped.</p>}
+            {noDue.length > 0 && (
+              <label className="flex cursor-pointer items-start gap-2 rounded-lg bg-slate-50 p-2.5 text-sm text-slate-700">
+                <input type="checkbox" className="mt-0.5 h-4 w-4 accent-indigo-600" checked={withZero} onChange={(e) => setWithZero(e.target.checked)} />
+                <span>
+                  Also add the other <b>{noDue.length}</b> parties (₹0 balance) as customers — name and mobile only, ready for WhatsApp bills.
+                  <span className="block text-xs text-slate-500">Names already in Customers or Suppliers are not added again; a missing mobile is filled in.</span>
+                </span>
+              </label>
+            )}
           </>
         )}
 
@@ -148,8 +179,9 @@ export default function ImportOpening({ open, onClose, onDone }: { open: boolean
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={run} loading={busy} disabled={!withDue.length}>
-            Import {withDue.length || ''} balances
+          <Button onClick={run} loading={busy} disabled={!withDue.length && !(withZero && noDue.length)}>
+            {withDue.length ? `Import ${withDue.length} balances` : 'Import customers'}
+            {withDue.length > 0 && withZero && noDue.length > 0 ? ` + ${noDue.length} customers` : ''}
           </Button>
         </div>
       </div>

@@ -5,8 +5,8 @@ import { a4Copy } from '../components/Receipt'
  * Uses the same copy as printing, so the PDF looks exactly like the printed bill
  * (logo, Marathi/Hindi text and all).
  */
-export async function billPdfBase64(): Promise<string> {
-  const box = a4Copy()
+export async function billPdfBase64(from?: HTMLElement | null): Promise<string> {
+  const box = a4Copy(from)
   if (!box) throw new Error('Bill not on screen')
   document.body.appendChild(box)
   try {

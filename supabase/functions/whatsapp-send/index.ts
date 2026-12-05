@@ -68,7 +68,7 @@ Deno.serve(async (req) => {
   if (staffErr || staff !== true) return json({ error: 'Not allowed' }, 403)
   const { data: who } = await asUser.auth.getUser()
 
-  let body: { sale_id?: number; phone?: string; pdf?: string; filename?: string }
+  let body: { sale_id?: number; phone?: string; pdf?: string; filename?: string; auto?: boolean }
   try {
     body = await req.json()
   } catch {
@@ -88,6 +88,13 @@ Deno.serve(async (req) => {
   const db = createClient(url, service)
   const { data: sale, error: saleErr } = await db.from('sales').select('id, customer_name, total').eq('id', saleId).single()
   if (saleErr || !sale) return json({ error: 'Bill not found' }, 404)
+
+  // automatic sending: never the same bill to the same number twice (a retry after a lost connection, two tabs…)
+  if (body.auto) {
+    const { data: already } = await db.from('whatsapp_messages').select('id').eq('sale_id', saleId).eq('phone', to)
+      .neq('status', 'failed').limit(1)
+    if (already?.length) return json({ ok: true, duplicate: true, to })
+  }
 
   const log = async (row: Record<string, unknown>) => {
     await db.from('whatsapp_messages').insert({ sale_id: saleId, phone: to, sent_by: who?.user?.id ?? null, ...row })

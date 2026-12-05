@@ -1,4 +1,6 @@
 import NotificationBell from './NotificationBell'
+import WaQueueBadge from './WaQueueBadge'
+import WaQueueRunner from './WaQueueRunner'
 import { ProductHost } from './ProductHost'
 import { BillHost } from './BillModals'
 import { useDraftItems } from '../lib/draft'
@@ -288,6 +290,7 @@ export default function Layout() {
           <span className="hidden font-semibold text-slate-900 min-[400px]:inline lg:hidden">StockPilot</span>
         </div>
         <div className="flex items-center gap-1 sm:gap-2">
+          <WaQueueBadge />
           <NotificationBell />
           {quick}
         </div>
@@ -311,6 +314,7 @@ export default function Layout() {
       </main>
       <BillHost />
       <ProductHost />
+      <WaQueueRunner />
 
       {/* phone bottom bar */}
       <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-slate-200 bg-white lg:hidden print:hidden">
