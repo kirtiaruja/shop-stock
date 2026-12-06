@@ -9,6 +9,8 @@ interface Props {
   lookup: (text: string) => CatalogItem | undefined
   search: (text: string, limit?: number) => CatalogItem[]
   onPick: (item: CatalogItem) => void
+  /** last try when a code isn't in the saved list: ask the server */
+  fetchMissing?: (text: string) => Promise<CatalogItem | undefined>
   showCost?: boolean
   disabled?: boolean
 }
@@ -24,7 +26,7 @@ const isTypingTarget = (el: Element | null) =>
  *   keys ending in Enter is still caught and treated as a scan.
  * You can also type part of a name and pick from the list.
  */
-export default function ScanBox({ lookup, search, onPick, showCost, disabled }: Props) {
+export default function ScanBox({ lookup, search, onPick, fetchMissing, showCost, disabled }: Props) {
   const [text, setText] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
   const [active, setActive] = useState(0)
@@ -51,8 +53,23 @@ export default function ScanBox({ lookup, search, onPick, showCost, disabled }: 
       setText('')
       return
     }
-    beep(false)
-    setMsg(`No product found for “${value}”`)
+    if (!fetchMissing) {
+      beep(false)
+      setMsg(`No product found for “${value}”`)
+      return
+    }
+    setMsg(`Checking “${value}”…`)
+    fetchMissing(value).then((p) => {
+      if (p) {
+        onPick(p)
+        beep(true)
+        setMsg(null)
+        setText((t) => (t.trim() === value ? '' : t))
+      } else {
+        beep(false)
+        setMsg(`No product found for “${value}”`)
+      }
+    })
   }
 
   /** Camera scans are exact codes, so only exact matches are added. */
@@ -62,6 +79,15 @@ export default function ScanBox({ lookup, search, onPick, showCost, disabled }: 
       onPick(hit)
       beep(true)
       return { ok: true, text: `Added: ${hit.name}` }
+    }
+    if (fetchMissing) {
+      fetchMissing(code).then((p) => {
+        if (p) {
+          onPick(p)
+          beep(true)
+        }
+      })
+      return { ok: true, text: `Checking ${code}…` }
     }
     beep(false)
     return { ok: false, text: `Not found: ${code}` }

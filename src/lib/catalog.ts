@@ -183,5 +183,32 @@ export function useCatalog(withCost: boolean) {
     [items],
   )
 
-  return { items: items as CatalogItem[], loading, error, reload, refresh, lookup, search }
+  /**
+   * Not in the saved list (added on another device, or the list is old)?
+   * Ask the server for this exact code / name, add it to the list and return it.
+   */
+  const fetchMissing = useCallback(
+    async (text: string): Promise<CatalogItem | undefined> => {
+      const v = text.trim()
+      if (!v) return undefined
+      let ids: number[] = []
+      const byCode = await supabase.from(source).select('id').eq('item_code', v).limit(1)
+      if (!byCode.error && byCode.data?.length) ids = [(byCode.data[0] as { id: number }).id]
+      if (!ids.length) {
+        // exact name, any capitals (escape the ilike wildcards)
+        const byName = await supabase.from(source).select('id').ilike('name', v.replace(/[\\%_]/g, (c) => '\\' + c)).limit(1)
+        if (!byName.error && byName.data?.length) ids = [(byName.data[0] as { id: number }).id]
+      }
+      if (!ids.length) {
+        const extra = await supabase.from('product_barcodes').select('product_id').eq('barcode_number', v).limit(1)
+        if (!extra.error && extra.data?.length) ids = [(extra.data[0] as { product_id: number }).product_id]
+      }
+      if (!ids.length) return undefined
+      await refresh(ids)
+      return caches[key]?.items.find((r) => r.id === ids[0])
+    },
+    [source, key, refresh],
+  )
+
+  return { items: items as CatalogItem[], loading, error, reload, refresh, lookup, search, fetchMissing }
 }

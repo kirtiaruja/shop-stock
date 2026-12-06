@@ -89,7 +89,7 @@ interface BillModalProps {
 
 /** A sale bill in a window over the current page: receipt, payments, print, edit, delete. */
 export function SaleBillModal({ id, onClose, onChanged }: BillModalProps) {
-  const { isAdmin, isManager } = usePermissions()
+  const { isManager } = usePermissions()
   const toast = useToast()
   const nav = useNavigate()
   const [tick, setTick] = useState(0)
@@ -132,7 +132,7 @@ export function SaleBillModal({ id, onClose, onChanged }: BillModalProps) {
             }}
           />
           <div className="flex gap-2 print:hidden">
-            {isAdmin && (
+            {isManager && (
               <Button variant="danger" onClick={remove}>
                 <Trash2 className="h-4 w-4" />
               </Button>
@@ -190,7 +190,7 @@ export function SaleBillModal({ id, onClose, onChanged }: BillModalProps) {
 
 /** A purchase in a window over the current page: items, totals, payments, edit, delete. */
 export function PurchaseBillModal({ id, onClose, onChanged }: BillModalProps) {
-  const { isAdmin, isManager } = usePermissions()
+  const { isManager } = usePermissions()
   const toast = useToast()
   const nav = useNavigate()
   const [tick, setTick] = useState(0)
@@ -302,7 +302,7 @@ export function PurchaseBillModal({ id, onClose, onChanged }: BillModalProps) {
             }}
           />
           <div className="flex gap-2">
-            {isAdmin && (
+            {isManager && (
               <Button variant="danger" onClick={remove}>
                 <Trash2 className="h-4 w-4" /> Delete
               </Button>

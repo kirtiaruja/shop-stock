@@ -148,26 +148,22 @@ function SaleBill({ slot }: { slot: string }) {
       )}
       {cat.error && <p className="text-sm text-red-600">{cat.error}</p>}
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
-        <div className="space-y-3">
-          <ScanBox lookup={cat.lookup} search={cat.search} onPick={add} disabled={!!done} />
-          <LineList lines={lines} onChange={setLines} rateLabel="Price" warnStock canEditRate />
-        </div>
-
-        <Card className="h-fit space-y-4 p-4 lg:sticky lg:top-6">
-          <Field label="Customer">
-            <CustomerPicker
-              value={customer}
-              onChange={(c) => {
-                setCustomer(c)
-                if (c?.contact) setWaPhone(c.contact)
-                else if (!c) setWaPhone('')
-              }}
-            />
-          </Field>
-          {!edit && (
-            <div className="space-y-2 rounded-lg border border-slate-200 p-2.5">
-              <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
+      {/* customer and WhatsApp */}
+      <Card className="grid gap-4 p-4 sm:grid-cols-[minmax(0,22rem)_1fr]">
+        <Field label="Customer">
+          <CustomerPicker
+            value={customer}
+            onChange={(c) => {
+              setCustomer(c)
+              if (c?.contact) setWaPhone(c.contact)
+              else if (!c) setWaPhone('')
+            }}
+          />
+        </Field>
+        {!edit && (
+          <div className="space-y-1 sm:ml-auto sm:w-80">
+            <div className="flex items-center justify-between gap-3">
+              <label className="flex shrink-0 cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
                 <input
                   type="checkbox"
                   className="h-4 w-4 accent-green-600"
@@ -177,58 +173,41 @@ function SaleBill({ slot }: { slot: string }) {
                     setAutoSendDefault(e.target.checked)
                   }}
                 />
-                <MessageCircle className="h-4 w-4 text-green-600" /> Send bill on WhatsApp
+                <MessageCircle className="h-4 w-4 text-green-600" /> WhatsApp
               </label>
-              {waOn && (
-                <>
-                  <Input
-                    type="tel"
-                    inputMode="tel"
-                    value={waPhone}
-                    onChange={(e) => setWaPhone(e.target.value)}
-                    placeholder="Customer's mobile (10 digits)"
-                    aria-label="WhatsApp number"
-                  />
-                  <p className="text-xs text-slate-500">
-                    {validPhone(waPhone)
-                      ? 'Goes out automatically when you save — keep billing, it sends in the background.'
-                      : waPhone.trim()
-                        ? 'Enter a 10-digit mobile number.'
-                        : 'No number → the bill is just saved, not sent.'}
-                  </p>
-                </>
-              )}
+              <Input
+                type="tel"
+                inputMode="tel"
+                value={waPhone}
+                onChange={(e) => setWaPhone(e.target.value)}
+                placeholder="Mobile (10 digits)"
+                aria-label="WhatsApp number"
+                className="w-44"
+                disabled={!waOn}
+              />
             </div>
-          )}
-          <Field label="Discount (type % or ₹)">
-            <DiscountBox base={subtotal} value={discount} onChange={setDiscount} invalid={tooMuch} />
-          </Field>
-          <Field label="Note">
-            <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional" />
-          </Field>
-
-          <div className="space-y-1 border-t border-slate-100 pt-3 text-sm">
-            <div className="flex justify-between text-slate-600">
-              <span>Items · Total qty</span>
-              <span>
-                {lines.length} · <b className="text-slate-900">{qty(itemCount)}</b>
-              </span>
-            </div>
-            <div className="flex justify-between text-slate-600">
-              <span>Subtotal</span>
-              <span>{money(subtotal)}</span>
-            </div>
-            {discountAmt > 0 && (
-              <div className="flex justify-between text-slate-600">
-                <span>Discount ({discount.type === '%' ? Number(discount.value) : round2((discountAmt / subtotal) * 100)}%)</span>
-                <span>−{money(discountAmt)}</span>
-              </div>
-            )}
-            <div className="flex justify-between pt-1 text-xl font-bold text-slate-900">
-              <span>Total</span>
-              <span>{money(total)}</span>
-            </div>
+            <p className="text-right text-xs text-slate-500">
+              {!waOn
+                ? 'Bill will not be sent on WhatsApp.'
+                : validPhone(waPhone)
+                  ? 'Sends in the background after you save.'
+                  : waPhone.trim()
+                    ? 'Enter a 10-digit mobile number.'
+                    : 'No number → bill is just saved, not sent.'}
+            </p>
           </div>
+        )}
+      </Card>
+
+      {/* items */}
+      <div className="space-y-3">
+        <ScanBox lookup={cat.lookup} search={cat.search} onPick={add} fetchMissing={cat.fetchMissing} disabled={!!done} />
+        <LineList lines={lines} onChange={setLines} rateLabel="Price" warnStock canEditRate />
+      </div>
+
+      {/* payment · totals */}
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card className="h-fit space-y-3 p-4">
           <PaymentBlock pay={pay} onChange={setPay} total={total} partyLabel="customer" hasParty={!!customer} editing={!!edit} />
           {edit && (giveBack > 0 || extra > 0 || alreadyPaid > 0) && (
             <div className="space-y-1 text-sm text-slate-600">
@@ -250,16 +229,48 @@ function SaleBill({ slot }: { slot: string }) {
               )}
             </div>
           )}
-          <div className="flex gap-2">
-            <Button variant="secondary" onClick={reset} disabled={!lines.length || busy} title="Clear bill">
-              <RotateCcw className="h-4 w-4" />
-            </Button>
-            <Button className="flex-1 py-3 text-base" loading={busy} onClick={save} disabled={!lines.length}>
-              {edit ? 'Save changes' : 'Save bill'}
-            </Button>
+          <label className="flex items-center justify-between gap-3 text-sm text-slate-600">
+            <span className="shrink-0">Note</span>
+            <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional" aria-label="Note" />
+          </label>
+        </Card>
+
+        <Card className="h-fit space-y-3 p-4">
+          <div className="flex justify-between text-sm text-slate-600">
+            <span>Subtotal</span>
+            <span>{money(subtotal)}</span>
+          </div>
+          <div className="flex items-center justify-between gap-3 text-sm text-slate-600">
+            <span className="shrink-0">Discount</span>
+            <div className="w-56">
+              <DiscountBox base={subtotal} value={discount} onChange={setDiscount} invalid={tooMuch} name="Discount" />
+            </div>
+          </div>
+          {discountAmt > 0 && (
+            <div className="flex justify-between text-xs text-slate-500">
+              <span>Discount ({discount.type === '%' ? Number(discount.value) : round2((discountAmt / subtotal) * 100)}%)</span>
+              <span>−{money(discountAmt)}</span>
+            </div>
+          )}
+          <div className="flex items-center justify-between border-t border-slate-100 pt-3">
+            <span className="text-base font-semibold text-slate-700">Total</span>
+            <span className="text-2xl font-bold text-slate-900">{money(total)}</span>
           </div>
           {!isManager && <p className="text-xs text-slate-400">Stock is reduced as soon as the bill is saved.</p>}
         </Card>
+      </div>
+
+      {/* save */}
+      <div className="sticky bottom-16 z-10 -mx-1 flex justify-end gap-2 rounded-xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur lg:bottom-3">
+        <div className="mr-auto self-center text-sm text-slate-600">
+          {lines.length} items · qty {qty(itemCount)} · <b className="text-slate-900">{money(total)}</b>
+        </div>
+        <Button variant="secondary" onClick={reset} disabled={!lines.length || busy} title="Clear bill">
+          <RotateCcw className="h-4 w-4" />
+        </Button>
+        <Button className="whitespace-nowrap px-5 py-2.5 text-base sm:px-8" loading={busy} onClick={save} disabled={!lines.length}>
+          {edit ? 'Save changes' : 'Save bill'}
+        </Button>
       </div>
 
       <Modal open={!!done} onClose={closeReceipt} title={done ? `Bill #${done.id} ${done.edited_at ? 'updated' : 'saved'}` : ''} wide>

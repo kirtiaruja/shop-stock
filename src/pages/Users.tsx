@@ -5,8 +5,8 @@ import { dateTime } from '../lib/format'
 import { Badge, Card, PageHeader, Spinner, useToast } from '../components/ui'
 
 const ROLE_HELP: Record<Role, string> = {
-  admin: 'Everything, including users and deleting bills',
-  co_admin: 'Sales, purchases, products, Excel import, all reports',
+  admin: 'Everything, including users, shop details and removing products',
+  co_admin: 'Sales, purchases, products, Excel import, all reports, deleting bills and payments',
   salesman: 'Make sales, add customers, view products (no purchase prices)',
 }
 

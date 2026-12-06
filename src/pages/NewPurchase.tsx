@@ -217,7 +217,7 @@ function PurchaseBill({ slot }: { slot: string }) {
 
       {/* items */}
       <div className="space-y-3">
-        <ScanBox lookup={cat.lookup} search={cat.search} onPick={add} showCost disabled={newOpen || wizard || note || labels} />
+        <ScanBox lookup={cat.lookup} search={cat.search} onPick={add} fetchMissing={cat.fetchMissing} showCost disabled={newOpen || wizard || note || labels} />
         <PurchaseLines lines={lines} onChange={setLines} taxInclusive={taxInclusive} />
       </div>
 

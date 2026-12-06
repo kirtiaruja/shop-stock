@@ -22,7 +22,7 @@ export default function BillPayments({
   party: string | null
   onChanged: () => void
 }) {
-  const { isAdmin } = usePermissions()
+  const { isManager } = usePermissions()
   const toast = useToast()
   const [rows, setRows] = useState<Payment[]>([])
   const [open, setOpen] = useState(false)
@@ -67,7 +67,7 @@ export default function BillPayments({
                   {p.note ? ` · ${p.note}` : ''}
                 </span>
               </span>
-              {isAdmin && (
+              {isManager && (
                 <button onClick={() => remove(p)} className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label="Delete payment">
                   <Trash2 className="h-4 w-4" />
                 </button>
