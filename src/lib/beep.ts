@@ -1,18 +1,47 @@
 let ctx: AudioContext | null = null
 
+/**
+ * Browsers keep sound muted until the user taps something. Call this from a tap
+ * (e.g. the Camera button) so beeps from the camera scanner, which come without a tap, are heard.
+ */
+export function unlockAudio() {
+  try {
+    ctx ??= new AudioContext()
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {})
+  } catch {
+    /* audio not available */
+  }
+}
+
+// the first tap anywhere in the app unlocks sound
+if (typeof window !== 'undefined') {
+  const once = () => {
+    unlockAudio()
+    window.removeEventListener('pointerdown', once)
+    window.removeEventListener('keydown', once)
+  }
+  window.addEventListener('pointerdown', once)
+  window.addEventListener('keydown', once)
+}
+
 /** Short audio feedback after a scan: high tone = added, low tone = not found. */
 export function beep(ok: boolean) {
   try {
     ctx ??= new AudioContext()
-    const osc = ctx.createOscillator()
-    const gain = ctx.createGain()
-    osc.frequency.value = ok ? 1200 : 300
-    osc.type = 'square'
-    gain.gain.value = 0.05
-    osc.connect(gain)
-    gain.connect(ctx.destination)
-    osc.start()
-    osc.stop(ctx.currentTime + (ok ? 0.08 : 0.3))
+    const play = () => {
+      const c = ctx!
+      const osc = c.createOscillator()
+      const gain = c.createGain()
+      osc.frequency.value = ok ? 1500 : 300
+      osc.type = 'square'
+      gain.gain.value = 0.15
+      osc.connect(gain)
+      gain.connect(c.destination)
+      osc.start()
+      osc.stop(c.currentTime + (ok ? 0.12 : 0.35))
+    }
+    if (ctx.state === 'suspended') ctx.resume().then(play, () => {})
+    else play()
   } catch {
     /* audio not available – ignore */
   }

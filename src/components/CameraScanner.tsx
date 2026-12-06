@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Flashlight, X, Camera, SwitchCamera } from 'lucide-react'
+import { Flashlight, X, Camera, SwitchCamera, ChevronDown, ChevronUp } from 'lucide-react'
+import { unlockAudio } from '../lib/beep'
 
 /** What the page tells the scanner after each code, so the overlay can show it. */
 export interface ScanFeedback {
@@ -50,6 +51,9 @@ export default function CameraScanner({ open, onClose, onDetect, continuous = tr
   const [starting, setStarting] = useState(true)
   const [feedback, setFeedback] = useState<ScanFeedback | null>(null)
   const [count, setCount] = useState(0)
+  /** what was scanned since the camera opened (newest first); same text again → n + 1 */
+  const [history, setHistory] = useState<{ text: string; ok: boolean; n: number }[]>([])
+  const [showList, setShowList] = useState(false)
   const [torchOn, setTorchOn] = useState(false)
   const [torchAvailable, setTorchAvailable] = useState(false)
   const [facing, setFacing] = useState<'environment' | 'user'>('environment')
@@ -78,6 +82,9 @@ export default function CameraScanner({ open, onClose, onDetect, continuous = tr
     setStarting(true)
     setFeedback(null)
     setCount(0)
+    setHistory([])
+    setShowList(false)
+    unlockAudio()
     setTorchOn(false)
     setTorchAvailable(false)
 
@@ -98,7 +105,13 @@ export default function CameraScanner({ open, onClose, onDetect, continuous = tr
       navigator.vibrate?.(60)
       const fb = detectRef.current(code)
       setCount((c) => c + 1)
-      setFeedback(fb ?? { ok: true, text: code })
+      const shown = fb ?? { ok: true, text: code }
+      setFeedback(shown)
+      setHistory((h) => {
+        const i = h.findIndex((x) => x.text === shown.text)
+        if (i < 0) return [{ ...shown, n: 1 }, ...h]
+        return [{ ...h[i], n: h[i].n + 1 }, ...h.filter((_, j) => j !== i)]
+      })
       if (!continuous) closeRef.current()
     }
 
@@ -264,6 +277,28 @@ export default function CameraScanner({ open, onClose, onDetect, continuous = tr
         )}
         {continuous && count > 0 && (
           <div className="text-center text-xs text-white/60">Same item again? Move the camera away, then back.</div>
+        )}
+        {continuous && history.length > 0 && (
+          <div className="rounded-lg bg-white/10">
+            <button
+              onClick={() => setShowList((v) => !v)}
+              className="flex w-full items-center justify-between px-3 py-2 text-sm font-medium"
+              aria-expanded={showList}
+            >
+              <span>Scanned items ({history.length})</span>
+              {showList ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
+            </button>
+            {showList && (
+              <ul className="max-h-40 overflow-y-auto border-t border-white/10 px-3 py-1 text-sm">
+                {history.map((h) => (
+                  <li key={h.text} className={`flex justify-between gap-2 py-1 ${h.ok ? '' : 'text-red-300'}`}>
+                    <span className="min-w-0 truncate">{h.text.replace(/^Added: /, '')}</span>
+                    {h.n > 1 && <span className="shrink-0 text-white/70">×{h.n}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         )}
         {continuous && (
           <button onClick={onClose} className="w-full rounded-lg bg-white py-3 font-semibold text-slate-900">

@@ -85,7 +85,7 @@ export default function ScanBox({ lookup, search, onPick, fetchMissing, showCost
         if (p) {
           onPick(p)
           beep(true)
-        }
+        } else beep(false)
       })
       return { ok: true, text: `Checking ${code}…` }
     }
