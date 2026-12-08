@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { supabase, errMsg, PAY_MODES } from '../lib/supabase'
+import { supabase, errMsg, PAY_MODES, type Balance } from '../lib/supabase'
 import { money, dateTime, round2 } from '../lib/format'
 import { Button, Field, Input, Modal, Select, Spinner, useToast } from './ui'
 
@@ -35,6 +35,10 @@ export default function PaymentModal({ open, onClose, onDone, kind, bill, party 
   const [note, setNote] = useState('')
   const [paidOn, setPaidOn] = useState(today)
   const [busy, setBusy] = useState(false)
+  /** supplier: balance on their account (negative = advance already paid) */
+  const [balance, setBalance] = useState<number | null>(null)
+  /** paying a supplier: any amount, kept on their account */
+  const anyAmount = kind === 'purchase'
 
   const billId = bill?.id
   const billDue = bill?.due
@@ -55,11 +59,18 @@ export default function PaymentModal({ open, onClose, onDone, kind, bill, party 
     }
     if (partyId) {
       setBills(null)
-      supabase.rpc('open_bills', { p_kind: kind, p_party: partyId }).then(({ data, error }) => {
-        if (error) toast(error.message, false)
-        const list = (data ?? []) as OpenBill[]
+      setBalance(null)
+      Promise.all([
+        supabase.rpc('open_bills', { p_kind: kind, p_party: partyId }),
+        kind === 'purchase' ? supabase.rpc('party_balances', { p_kind: 'purchase' }) : Promise.resolve(null),
+      ]).then(([ob, pb]) => {
+        if (ob.error) toast(ob.error.message, false)
+        const list = (ob.data ?? []) as OpenBill[]
+        const bal = pb ? Number(((pb.data ?? []) as Balance[]).find((b) => b.party_id === partyId)?.due ?? 0) : null
         setBills(list)
-        setAmount(String(round2(list.reduce((s, b) => s + Number(b.due), 0))))
+        setBalance(bal)
+        // supplier: start empty — pay whatever amount you are paying
+        setAmount(kind === 'purchase' ? '' : String(round2(list.reduce((s, b) => s + Number(b.due), 0))))
       })
     }
   }, [open, billId, billDue, partyId, kind, toast])
@@ -74,7 +85,7 @@ export default function PaymentModal({ open, onClose, onDone, kind, bill, party 
     const amt = Number(amount)
     if (!(amt > 0)) return toast('Enter an amount', false)
     if (!paidOn || paidOn > today()) return toast("The payment date can't be in the future", false)
-    if (amt > maxDue + 0.001) return toast(`Amount is more than the balance due (${money(maxDue)})`, false)
+    if (!anyAmount && amt > maxDue + 0.001) return toast(`Amount is more than the balance due (${money(maxDue)})`, false)
     setBusy(true)
     const { data, error } = await supabase.rpc('record_payment', {
       p: {
@@ -89,7 +100,9 @@ export default function PaymentModal({ open, onClose, onDone, kind, bill, party 
     })
     setBusy(false)
     if (error) return toast(errMsg(error), false)
-    const parts = (data as { bill_id: number; amount: number }[]).map((x) => `#${x.bill_id}: ${money(x.amount)}`).join(', ')
+    const parts = (data as { bill_id: number | null; amount: number }[])
+      .map((x) => (x.bill_id ? `#${x.bill_id}: ${money(x.amount)}` : "supplier's account"))
+      .join(', ')
     toast(`${kind === 'sale' ? 'Received' : 'Paid'} ${money(amt)}${paidOn !== today() ? ` on ${new Date(paidOn).toLocaleDateString('en-GB')}` : ''} → ${parts}`)
     onDone()
   }
@@ -109,7 +122,7 @@ export default function PaymentModal({ open, onClose, onDone, kind, bill, party 
               {billWord} #{bill.id} · balance due <b>{money(bill.due)}</b>
             </div>
           ) : bills && bills.length === 0 ? (
-            <p className="text-slate-500">Nothing is due.</p>
+            <p className="text-slate-500">{anyAmount ? 'No unpaid purchases.' : 'Nothing is due.'}</p>
           ) : (
             <>
               <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
@@ -132,10 +145,10 @@ export default function PaymentModal({ open, onClose, onDone, kind, bill, party 
                   onChange={(e) => {
                     setTarget(e.target.value)
                     const b = bills?.find((x) => String(x.bill_id) === e.target.value)
-                    setAmount(String(b ? b.due : round2((bills ?? []).reduce((s, x) => s + Number(x.due), 0))))
+                    if (!anyAmount) setAmount(String(b ? b.due : round2((bills ?? []).reduce((s, x) => s + Number(x.due), 0))))
                   }}
                 >
-                  <option value="auto">Oldest bills first (automatic)</option>
+                  <option value="auto">{anyAmount ? "Supplier's account (oldest purchases first)" : 'Oldest bills first (automatic)'}</option>
                   {bills?.map((b) => (
                     <option key={b.bill_id} value={b.bill_id}>
                       {billWord} #{b.bill_id} only — {money(b.due)} due
@@ -146,10 +159,19 @@ export default function PaymentModal({ open, onClose, onDone, kind, bill, party 
             </>
           )}
 
-          {maxDue > 0 && (
+          {anyAmount && party && !bill && balance !== null && (
+            <div className={`flex justify-between rounded-lg px-3 py-2 ${balance < 0 ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-50 text-slate-700'}`}>
+              <span>{balance < 0 ? 'Advance already paid' : 'Balance to pay'}</span>
+              <b>{money(Math.abs(balance))}</b>
+            </div>
+          )}
+          {(maxDue > 0 || anyAmount) && (
             <>
               <div className="grid grid-cols-2 gap-3">
-                <Field label="Amount (₹)" hint={`Max ${money(maxDue)}`}>
+                <Field
+                  label="Amount (₹)"
+                  hint={anyAmount ? (Number(amount) > maxDue && maxDue >= 0 ? `Extra ${money(round2(Number(amount) - maxDue))} ${target === 'auto' && !bill ? 'kept as advance' : 'goes to other purchases / advance'}` : 'Any amount') : `Max ${money(maxDue)}`}
+                >
                   <Input type="number" inputMode="decimal" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)} />
                 </Field>
                 <Field label="Paid by">
@@ -172,7 +194,7 @@ export default function PaymentModal({ open, onClose, onDone, kind, bill, party 
             <Button variant="secondary" onClick={onClose}>
               Cancel
             </Button>
-            {maxDue > 0 && (
+            {(maxDue > 0 || anyAmount) && (
               <Button loading={busy} onClick={save}>
                 {kind === 'sale' ? 'Save receipt' : 'Save payment'}
               </Button>

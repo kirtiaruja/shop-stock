@@ -26,15 +26,26 @@ export default function QuickPayment({ kind, open, onClose }: { kind: 'sale' | '
     setRows(null)
     setQ('')
     setParty(null)
-    supabase.rpc('party_balances', { p_kind: kind }).then(({ data, error }) => {
-      if (error) toast(error.message, false)
-      setRows((data ?? []) as Balance[])
+    Promise.all([
+      supabase.rpc('party_balances', { p_kind: kind }),
+      // suppliers can be paid any time (advance), so list all of them
+      kind === 'purchase' ? supabase.from('suppliers').select('id, name, contact').order('name') : Promise.resolve(null),
+    ]).then(([bal, sup]) => {
+      if (bal.error) toast(bal.error.message, false)
+      const list = (bal.data ?? []) as Balance[]
+      if (sup?.data) {
+        const have = new Set(list.map((r) => r.party_id))
+        for (const x of sup.data as { id: number; name: string; contact: string | null }[]) {
+          if (!have.has(x.id)) list.push({ party_id: x.id, name: x.name, contact: x.contact, bills: 0, total: 0, paid: 0, due: 0, oldest: null } as unknown as Balance)
+        }
+      }
+      setRows(list)
     })
   }, [open, kind, toast])
 
   const t = q.trim().toLowerCase()
   const shown = (rows ?? []).filter((r) => !t || r.name.toLowerCase().includes(t) || (r.contact ?? '').includes(t))
-  const total = (rows ?? []).reduce((s, r) => s + Number(r.due), 0)
+  const total = (rows ?? []).reduce((s, r) => s + Math.max(0, Number(r.due)), 0)
 
   // opened from the top bar: put the windows on the page itself, so the bar's blur effect doesn't clip them
   return createPortal(
@@ -69,11 +80,23 @@ export default function QuickPayment({ kind, open, onClose }: { kind: 'sale' | '
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-medium uppercase text-slate-800">{r.name}</span>
                         <span className="block text-xs text-slate-500">
-                          {r.bills} unpaid {isIn ? 'bill' : 'purchase'}
-                          {Number(r.bills) > 1 ? 's' : ''} · oldest {dateTime(r.oldest)}
+                          {Number(r.bills) > 0 ? (
+                            <>
+                              {r.bills} unpaid {isIn ? 'bill' : 'purchase'}
+                              {Number(r.bills) > 1 ? 's' : ''} · oldest {dateTime(r.oldest)}
+                            </>
+                          ) : Number(r.due) < 0 ? (
+                            'Advance paid'
+                          ) : (
+                            'No dues'
+                          )}
                         </span>
                       </span>
-                      <span className={`shrink-0 font-semibold ${isIn ? 'text-emerald-700' : 'text-red-600'}`}>{money(r.due)}</span>
+                      <span
+                        className={`shrink-0 font-semibold ${Number(r.due) < 0 ? 'text-emerald-700' : Number(r.due) === 0 ? 'text-slate-400' : isIn ? 'text-emerald-700' : 'text-red-600'}`}
+                      >
+                        {Number(r.due) < 0 ? `Adv ${money(-Number(r.due))}` : money(r.due)}
+                      </span>
                     </button>
                   </li>
                 ))}

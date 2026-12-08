@@ -149,7 +149,7 @@ export function PartyLedger({ kind }: { kind: PartyKind }) {
     const t = tq.trim().toLowerCase()
     return t ? txns.filter((x) => `${x.type} ${x.number} ${dt(x.at)} ${x.total} ${x.note ?? ''}`.toLowerCase().includes(t)) : txns
   }, [txns, tq])
-  const totalDue = [...dues.values()].reduce((a, b) => a + b, 0)
+  const totalDue = [...dues.values()].reduce((a, b) => a + Math.max(0, b), 0)
 
   const remove = async () => {
     if (!sel || !confirm(`Delete ${c.one} “${sel.name}”? Their old bills stay.`)) return
@@ -221,7 +221,9 @@ export function PartyLedger({ kind }: { kind: PartyKind }) {
                       className={`grid w-full grid-cols-[1fr_auto_auto] items-center gap-2 px-4 py-3 text-left text-sm ${on ? 'bg-indigo-50' : 'hover:bg-slate-50'}`}
                     >
                       <span className={`truncate font-medium uppercase ${on ? 'text-indigo-800' : 'text-slate-800'}`}>{s.name}</span>
-                      <span className={`font-medium ${due > 0 ? c.dueTone : 'text-slate-400'}`}>{money(due)}</span>
+                      <span className={`font-medium ${due > 0 ? c.dueTone : due < 0 ? 'text-emerald-700' : 'text-slate-400'}`}>
+                        {due < 0 ? `Adv ${money(-due)}` : money(due)}
+                      </span>
                       <ChevronRight className="h-4 w-4 text-slate-300 lg:hidden" />
                     </button>
                   </li>
@@ -267,12 +269,12 @@ export function PartyLedger({ kind }: { kind: PartyKind }) {
                     ) : (
                       <span className="text-slate-400">No phone</span>
                     )}
-                    <span className={selDue > 0 ? `font-semibold ${c.dueTone}` : 'text-slate-500'}>
-                      {selDue > 0 ? `${c.oweTitle}: ${money(selDue)}` : 'No dues'}
+                    <span className={selDue > 0 ? `font-semibold ${c.dueTone}` : selDue < 0 ? 'font-semibold text-emerald-700' : 'text-slate-500'}>
+                      {selDue > 0 ? `${c.oweTitle}: ${money(selDue)}` : selDue < 0 ? `Advance paid: ${money(-selDue)}` : 'No dues'}
                     </span>
                   </div>
                 </div>
-                {selDue > 0 && (
+                {(selDue > 0 || kind === 'supplier') && (
                   <Button onClick={() => setPaying(true)}>
                     <Wallet className="h-4 w-4" /> {c.payBtn}
                   </Button>

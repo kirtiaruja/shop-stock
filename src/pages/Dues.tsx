@@ -38,7 +38,8 @@ export default function Dues() {
     return () => window.removeEventListener(PAYMENT_EVENT, load)
   }, [load])
 
-  const total = rows.reduce((s, r) => s + Number(r.due), 0)
+  const total = rows.reduce((s, r) => s + Math.max(0, Number(r.due)), 0)
+  const advance = rows.reduce((s, r) => s + Math.max(0, -Number(r.due)), 0)
 
   return (
     <div className="space-y-4">
@@ -68,7 +69,10 @@ export default function Dues() {
 
       <Card className="flex items-center justify-between p-4">
         <span className="text-sm text-slate-600">{tab === 'sale' ? 'Total to receive' : 'Total to pay'}</span>
-        <span className="text-xl font-bold text-amber-700">{money(total)}</span>
+        <span className="text-right">
+          <span className="block text-xl font-bold text-amber-700">{money(total)}</span>
+          {advance > 0 && <span className="block text-xs text-emerald-700">Advance paid to suppliers: {money(advance)}</span>}
+        </span>
       </Card>
 
       <Card className="overflow-hidden">
@@ -94,8 +98,14 @@ export default function Dues() {
                     <div className="truncate text-sm font-medium">{r.name}</div>
                   )}
                   <div className="text-xs text-slate-500">
-                    {r.bills} unpaid {tab === 'sale' ? 'bill' : 'purchase'}
-                    {Number(r.bills) > 1 ? 's' : ''} · oldest {dateTime(r.oldest)}
+                    {Number(r.bills) > 0 ? (
+                      <>
+                        {r.bills} unpaid {tab === 'sale' ? 'bill' : 'purchase'}
+                        {Number(r.bills) > 1 ? 's' : ''} · oldest {dateTime(r.oldest)}
+                      </>
+                    ) : (
+                      'Advance paid — used up by the next purchases'
+                    )}
                   </div>
                   {r.contact && (
                     <a href={`tel:${r.contact}`} className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-indigo-600">
@@ -104,7 +114,11 @@ export default function Dues() {
                   )}
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1">
-                  <span className="font-semibold text-amber-700">{money(r.due)}</span>
+                  {Number(r.due) < 0 ? (
+                    <span className="font-semibold text-emerald-700">Advance {money(-Number(r.due))}</span>
+                  ) : (
+                    <span className="font-semibold text-amber-700">{money(r.due)}</span>
+                  )}
                   <Button variant="secondary" className="px-3 py-1 text-xs" onClick={() => setPaying(r)}>
                     <Wallet className="h-3.5 w-3.5" /> {tab === 'sale' ? 'Receive' : 'Pay'}
                   </Button>

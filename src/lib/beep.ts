@@ -32,13 +32,14 @@ export function beep(ok: boolean) {
       const c = ctx!
       const osc = c.createOscillator()
       const gain = c.createGain()
-      osc.frequency.value = ok ? 1500 : 300
+      // ~2.7 kHz is where small tablet/phone speakers are loudest (like a shop scanner beep)
+      osc.frequency.value = ok ? 2700 : 400
       osc.type = 'square'
-      gain.gain.value = 0.15
+      gain.gain.value = 0.7 // loud (was 0.15)
       osc.connect(gain)
       gain.connect(c.destination)
       osc.start()
-      osc.stop(c.currentTime + (ok ? 0.12 : 0.35))
+      osc.stop(c.currentTime + (ok ? 0.15 : 0.4))
     }
     if (ctx.state === 'suspended') ctx.resume().then(play, () => {})
     else play()

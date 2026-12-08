@@ -27,6 +27,8 @@ export default function BillPayments({
   const [rows, setRows] = useState<Payment[]>([])
   const [open, setOpen] = useState(false)
   const due = Math.round((Number(total) - Number(paid)) * 100) / 100
+  /** supplier bills: part of "paid" can come from payments made to the supplier's account */
+  const fromAccount = Math.round((Number(paid) - rows.reduce((t, r) => t + Number(r.amount), 0)) * 100) / 100
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('bill_payments', { p_kind: kind, p_bill: billId })
@@ -53,8 +55,13 @@ export default function BillPayments({
         <span className="font-medium">Payments</span>
         {due > 0 ? <Badge tone="amber">Due {money(due)}</Badge> : <Badge tone="green">Fully paid</Badge>}
       </div>
+      {kind === 'purchase' && fromAccount > 0 && (
+        <p className="text-xs text-slate-600">
+          <span className="font-medium">{money(fromAccount)}</span> settled from payments to the supplier's account
+        </p>
+      )}
       {rows.length === 0 ? (
-        <p className="text-xs text-slate-500">No payment yet.</p>
+        fromAccount > 0 ? null : <p className="text-xs text-slate-500">No payment yet.</p>
       ) : (
         <ul className="divide-y divide-slate-100">
           {rows.map((p) => (
