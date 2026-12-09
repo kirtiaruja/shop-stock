@@ -2,8 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { supabase, errMsg } from '../lib/supabase'
 import { Button, Field, Input } from '../components/ui'
 
-export default function Login() {
-  const [mode, setMode] = useState<'in' | 'up'>('in')
+export default function Login({ initialMode = 'in', onBack }: { initialMode?: 'in' | 'up'; onBack?: () => void } = {}) {
+  const [mode, setMode] = useState<'in' | 'up'>(initialMode)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -80,6 +80,11 @@ export default function Login() {
             {mode === 'in' ? 'Create account' : 'Sign in'}
           </button>
         </p>
+        {onBack && (
+          <button className="mt-3 w-full text-center text-xs text-slate-400 hover:text-slate-600" onClick={onBack}>
+            ← Back to home
+          </button>
+        )}
       </div>
     </div>
   )

@@ -1,10 +1,11 @@
-import { lazy, Suspense, type ReactNode } from 'react'
+import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth, usePermissions } from './lib/auth'
 import { supabaseConfigured } from './lib/supabase'
 import { Spinner, ToastProvider } from './components/ui'
 import Layout from './components/Layout'
 import Login from './pages/Login'
+import Home from './pages/Home'
 import { PendingApproval, SetupNeeded } from './pages/Status'
 import Dashboard from './pages/Dashboard'
 import NewSale from './pages/NewSale'
@@ -22,6 +23,7 @@ const Dues = lazy(() => import('./pages/Dues'))
 const Payments = lazy(() => import('./pages/Payments'))
 const ShopProfile = lazy(() => import('./pages/ShopProfile'))
 const DashboardGroups = lazy(() => import('./pages/DashboardGroups'))
+const Usage = lazy(() => import('./pages/Usage'))
 
 function Guard({ need, children }: { need: 'manager' | 'admin'; children: ReactNode }) {
   const { isManager, isAdmin } = usePermissions()
@@ -29,10 +31,17 @@ function Guard({ need, children }: { need: 'manager' | 'admin'; children: ReactN
   return ok ? <>{children}</> : <Navigate to="/" replace />
 }
 
+// logged out: the home page first, then the sign-in box
+function Welcome() {
+  const [view, setView] = useState<'home' | 'in' | 'up'>('home')
+  if (view === 'home') return <Home onSignIn={() => setView('in')} onSignUp={() => setView('up')} />
+  return <Login key={view} initialMode={view} onBack={() => setView('home')} />
+}
+
 function Shell() {
   const { session, profile, loading } = useAuth()
   if (loading) return <Spinner />
-  if (!session) return <Login />
+  if (!session) return <Welcome />
   if (!profile) return <Spinner label="Loading your account…" />
   if (!profile.active) return <PendingApproval />
 
@@ -53,6 +62,7 @@ function Shell() {
           <Route path="purchases" element={<Guard need="manager"><Purchases /></Guard>} />
           <Route path="users" element={<Guard need="admin"><Users /></Guard>} />
           <Route path="groups" element={<Guard need="manager"><DashboardGroups /></Guard>} />
+          <Route path="usage" element={<Guard need="admin"><Usage /></Guard>} />
           <Route path="shop" element={<Guard need="admin"><ShopProfile /></Guard>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

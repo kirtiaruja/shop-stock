@@ -21,6 +21,7 @@ import {
   Menu,
   X,
   Plus,
+  Gauge,
 } from 'lucide-react'
 import { roleLabel, useAuth, usePermissions } from '../lib/auth'
 
@@ -98,6 +99,8 @@ const NAV: Group[] = [
       { to: '/shop', label: 'Shop details', who: 'admin' },
     ],
   },
+  // last in the menu: WhatsApp money left, free-plan limits, links to pay
+  { key: 'usage', label: 'Usage & balance', icon: Gauge, who: 'admin', to: '/usage' },
 ]
 
 const OPEN_KEY = 'stockpilot.nav.open'

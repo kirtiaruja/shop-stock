@@ -74,7 +74,11 @@ Deno.serve(async (req) => {
         if (s.status !== 'failed' && (ORDER[row.status] ?? 0) >= ORDER[s.status]) continue
         await db.from('whatsapp_messages').update({
           status: s.status,
-          error: s.status === 'failed' ? (s.errors?.[0]?.error_data?.details || s.errors?.[0]?.title || 'Failed') : null,
+          error: s.status === 'failed'
+            ? s.errors?.[0]?.code === 131042
+              ? 'WhatsApp balance is low or payment failed — add money in Meta Billing (StockPilot → Usage & balance).'
+              : s.errors?.[0]?.error_data?.details || s.errors?.[0]?.title || 'Failed'
+            : null,
           updated_at: new Date().toISOString(),
         }).eq('wa_id', s.id)
       }

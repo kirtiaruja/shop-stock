@@ -144,7 +144,9 @@ Deno.serve(async (req) => {
   const sendJson = await send.json().catch(() => ({}))
   const waId = sendJson?.messages?.[0]?.id
   if (!send.ok || !waId) {
-    const msg = sendJson?.error?.error_data?.details || sendJson?.error?.message || `Send failed (${send.status})`
+    const msg = sendJson?.error?.code === 131042
+      ? 'WhatsApp balance is low or payment failed — add money in Meta Billing (StockPilot → Usage & balance).'
+      : sendJson?.error?.error_data?.details || sendJson?.error?.message || `Send failed (${send.status})`
     await log({ status: 'failed', error: msg })
     return json({ error: msg }, 502)
   }
