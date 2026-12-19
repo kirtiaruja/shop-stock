@@ -1,6 +1,6 @@
 import { productsChanged } from '../components/ProductHost'
 import { useState } from 'react'
-import { MessageCircle, Printer, RotateCcw } from 'lucide-react'
+import { MessageCircle, Printer, RotateCcw, TrendingUp } from 'lucide-react'
 import { supabase, errMsg, type CatalogItem, type Customer } from '../lib/supabase'
 import { useCatalog } from '../lib/catalog'
 import { closeSlot, finishSlot, useDraft, useSlots, type EditInfo } from '../lib/draft'
@@ -10,6 +10,7 @@ import { money, qty, round2 } from '../lib/format'
 import ScanBox from '../components/ScanBox'
 import LineList, { linesTotal, type Line } from '../components/LineList'
 import DiscountBox from '../components/DiscountBox'
+import BillProfit from '../components/BillProfit'
 import { discountAmount, noDiscount, type DiscValue } from '../lib/discount'
 import CustomerPicker from '../components/CustomerPicker'
 import PaymentBlock, { initialPay, paidAmount, type PayState } from '../components/PaymentBlock'
@@ -46,6 +47,7 @@ function SaleBill({ slot }: { slot: string }) {
   const [waPhone, setWaPhone] = useDraft(slot, 'waPhone', '')
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<SaleDetail | null>(null)
+  const [profitOpen, setProfitOpen] = useState(false)
 
   const add = (p: CatalogItem) =>
     setLines((ls) => {
@@ -268,10 +270,26 @@ function SaleBill({ slot }: { slot: string }) {
         <Button variant="secondary" onClick={reset} disabled={!lines.length || busy} title="Clear bill">
           <RotateCcw className="h-4 w-4" />
         </Button>
+        {isManager && (
+          <Button
+            variant="secondary"
+            className="text-emerald-700"
+            onClick={() => setProfitOpen(true)}
+            disabled={!lines.length || busy}
+            title="See profit on this bill"
+            aria-label="See profit on this bill"
+          >
+            <TrendingUp className="h-4 w-4" />
+          </Button>
+        )}
         <Button className="whitespace-nowrap px-5 py-2.5 text-base sm:px-8" loading={busy} onClick={save} disabled={!lines.length}>
           {edit ? 'Save changes' : 'Save bill'}
         </Button>
       </div>
+
+      {isManager && (
+        <BillProfit open={profitOpen} onClose={() => setProfitOpen(false)} lines={lines} subtotal={subtotal} discount={discountAmt} />
+      )}
 
       <Modal open={!!done} onClose={closeReceipt} title={done ? `Bill #${done.id} ${done.edited_at ? 'updated' : 'saved'}` : ''} wide>
         {done && (
