@@ -5,6 +5,7 @@ import { ProductHost } from './ProductHost'
 import { BillHost } from './BillModals'
 import { useDraftItems } from '../lib/draft'
 import QuickPayment from './QuickPayment'
+import QuickExpense from './QuickExpense'
 import { useEffect, useState, type ComponentType } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import {
@@ -22,6 +23,7 @@ import {
   X,
   Plus,
   Gauge,
+  Receipt,
 } from 'lucide-react'
 import { roleLabel, useAuth, usePermissions } from '../lib/auth'
 
@@ -88,6 +90,7 @@ const NAV: Group[] = [
       { to: '/payments', label: 'Payment ledger', who: 'staff' },
     ],
   },
+  { key: 'expenses', label: 'Expenses', icon: Receipt, who: 'staff', to: '/expenses' },
   {
     key: 'people',
     label: 'People',
@@ -237,6 +240,7 @@ export default function Layout() {
       </span>
     ) : null
   const [payKind, setPayKind] = useState<'sale' | 'purchase' | null>(null)
+  const [expenseOpen, setExpenseOpen] = useState(false)
   const quick = (
     <div className="flex items-center gap-1.5 sm:gap-2">
       <Link
@@ -275,6 +279,15 @@ export default function Layout() {
           <span className="hidden sm:inline">Out</span>
         </button>
       )}
+      <button
+        onClick={() => setExpenseOpen(true)}
+        className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2 py-2 text-sm font-medium text-amber-700 hover:bg-amber-50 sm:px-3"
+        title="Add a shop expense (tea, rent, bags…)"
+        aria-label="Add expense"
+      >
+        <Receipt className="h-4 w-4" /> <span className="hidden sm:inline">Expense</span>
+      </button>
+      <QuickExpense open={expenseOpen} onClose={() => setExpenseOpen(false)} />
       <QuickPayment kind={payKind ?? 'sale'} open={!!payKind} onClose={() => setPayKind(null)} />
     </div>
   )

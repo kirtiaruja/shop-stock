@@ -24,6 +24,7 @@ const Payments = lazy(() => import('./pages/Payments'))
 const ShopProfile = lazy(() => import('./pages/ShopProfile'))
 const DashboardGroups = lazy(() => import('./pages/DashboardGroups'))
 const Usage = lazy(() => import('./pages/Usage'))
+const Expenses = lazy(() => import('./pages/Expenses'))
 
 function Guard({ need, children }: { need: 'manager' | 'admin'; children: ReactNode }) {
   const { isManager, isAdmin } = usePermissions()
@@ -57,6 +58,7 @@ function Shell() {
           <Route path="customers" element={<Customers />} />
           <Route path="dues" element={<Dues />} />
           <Route path="payments" element={<Payments />} />
+          <Route path="expenses" element={<Expenses />} />
           <Route path="suppliers" element={<Guard need="manager"><Suppliers /></Guard>} />
           <Route path="purchase/new" element={<Guard need="manager"><NewPurchase /></Guard>} />
           <Route path="purchases" element={<Guard need="manager"><Purchases /></Guard>} />
