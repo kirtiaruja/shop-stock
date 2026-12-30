@@ -1,5 +1,5 @@
 import { openProduct, PRODUCTS_CHANGED } from './ProductHost'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, ChevronDown, ChevronUp, Flame } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { qty } from '../lib/format'
@@ -19,8 +19,8 @@ interface Row {
 const SHORT = 8
 
 /**
- * Short, view-only list of items running low, best sellers first
- * (sold in the last 30 days, from the bills).
+ * Short, view-only list of items running low, lowest stock first
+ * (out of stock / negative at the top; equal stock → better seller first).
  */
 export default function LowStockBoard({ innerwear, title, reloadKey }: { innerwear: boolean; title: string; reloadKey?: number }) {
   const [rows, setRows] = useState<Row[] | null>(null)
@@ -40,7 +40,16 @@ export default function LowStockBoard({ innerwear, title, reloadKey }: { innerwe
     return () => window.removeEventListener(PRODUCTS_CHANGED, h)
   }, [])
 
-  const shown = all ? (rows ?? []) : (rows ?? []).slice(0, SHORT)
+  const sorted = useMemo(
+    () => [...(rows ?? [])].sort((a, b) => Number(a.stock) - Number(b.stock) || Number(b.sold) - Number(a.sold) || a.name.localeCompare(b.name)),
+    [rows],
+  )
+  // flame on the 3 best sellers in the list, wherever they are
+  const hotIds = useMemo(
+    () => new Set([...(rows ?? [])].filter((r) => Number(r.sold) > 0).sort((a, b) => Number(b.sold) - Number(a.sold)).slice(0, 3).map((r) => r.id)),
+    [rows],
+  )
+  const shown = all ? sorted : sorted.slice(0, SHORT)
   const out = (rows ?? []).filter((r) => Number(r.stock) <= 0).length
 
   return (
@@ -55,7 +64,7 @@ export default function LowStockBoard({ innerwear, title, reloadKey }: { innerwe
         )}
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)_4.5rem_4rem_4.5rem] gap-2 border-b border-slate-100 bg-slate-50 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-        <span>Item · best sellers first</span>
+        <span>Item · lowest stock first</span>
         <span className="text-right">Sold 30d</span>
         <span className="text-right">Stock</span>
         <span className="text-right">Days left</span>
@@ -68,9 +77,9 @@ export default function LowStockBoard({ innerwear, title, reloadKey }: { innerwe
         <p className="p-4 text-sm text-slate-500">Nothing is running low. 🎉</p>
       ) : (
         <ul className={`divide-y divide-slate-100 ${all ? 'max-h-[28rem] overflow-y-auto' : ''}`}>
-          {shown.map((r, i) => {
+          {shown.map((r) => {
             const st = Number(r.stock)
-            const hot = Number(r.sold) > 0 && i < 3
+            const hot = hotIds.has(r.id)
             return (
               <li key={r.id}>
                 <button

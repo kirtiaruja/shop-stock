@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, ChevronDown, ChevronRight, ChevronUp, Flame, Settings2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -31,7 +31,7 @@ const COLS = 'grid-cols-[minmax(0,1fr)_4rem_4.5rem_4.5rem]'
 
 /**
  * Stock added up per tracked subcategory (90 Long = OPEX LONG 90 + LEHAR LONG 90 + …),
- * best-selling groups first. Which subcategories: Products → Dashboard groups. Running-low groups by default; "All groups" shows every group.
+ * lowest stock first (out of stock / negative at the top). Which subcategories: Products → Dashboard groups. Running-low groups by default; "All groups" shows every group.
  */
 export default function InnerwearGroups({ reloadKey }: { reloadKey?: number }) {
   const [rows, setRows] = useState<Group[] | null>(null)
@@ -58,8 +58,17 @@ export default function InnerwearGroups({ reloadKey }: { reloadKey?: number }) {
     supabase.rpc('group_stock_items', { p_group: open, p_days: 30 }).then(({ data }) => setItems((data ?? []) as Item[]))
   }, [open, tick])
 
-  const low = (rows ?? []).filter((g) => g.is_low)
-  const list = allGroups ? (rows ?? []) : low
+  const byStock = useMemo(
+    () => [...(rows ?? [])].sort((a, b) => Number(a.stock) - Number(b.stock) || Number(b.sold) - Number(a.sold) || a.grp.localeCompare(b.grp)),
+    [rows],
+  )
+  // flame on the 3 best-selling groups, wherever they are
+  const hot = useMemo(
+    () => new Set([...(rows ?? [])].filter((g) => Number(g.sold) > 0).sort((a, b) => Number(b.sold) - Number(a.sold)).slice(0, 3).map((g) => g.grp)),
+    [rows],
+  )
+  const low = byStock.filter((g) => g.is_low)
+  const list = allGroups ? byStock : low
   const shown = more ? list : list.slice(0, SHORT)
   const toggle = (g: string) => {
     setItems(null)
@@ -84,7 +93,7 @@ export default function InnerwearGroups({ reloadKey }: { reloadKey?: number }) {
         </div>
       </div>
       <div className={`grid ${COLS} gap-2 border-b border-slate-100 bg-slate-50 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500`}>
-        <span>Group · best sellers first</span>
+        <span>Group · lowest stock first</span>
         <span className="text-right">Sold 30d</span>
         <span className="text-right">Stock</span>
         <span className="text-right">Days left</span>
@@ -97,7 +106,7 @@ export default function InnerwearGroups({ reloadKey }: { reloadKey?: number }) {
         <p className="p-4 text-sm text-slate-500">{allGroups ? 'No groups tracked yet. Pick subcategories in Products → Dashboard groups.' : 'No group is running low. 🎉'}</p>
       ) : (
         <ul className={`divide-y divide-slate-100 ${more ? 'max-h-[30rem] overflow-y-auto' : ''}`}>
-          {shown.map((g, i) => {
+          {shown.map((g) => {
             const st = Number(g.stock)
             const isOpen = open === g.grp
             return (
@@ -106,7 +115,7 @@ export default function InnerwearGroups({ reloadKey }: { reloadKey?: number }) {
                   <button onClick={() => toggle(g.grp)} className={`grid w-full ${COLS} items-center gap-2 px-4 py-2 text-left text-sm hover:bg-indigo-50/60 ${isOpen ? 'bg-indigo-50/60' : ''}`} aria-expanded={isOpen}>
                     <span className="flex min-w-0 items-center gap-1.5">
                       <ChevronRight className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform ${isOpen ? 'rotate-90' : ''}`} />
-                      {Number(g.sold) > 0 && i < 3 && <Flame className="h-3.5 w-3.5 shrink-0 text-orange-500" aria-label="Selling fast" />}
+                      {hot.has(g.grp) && <Flame className="h-3.5 w-3.5 shrink-0 text-orange-500" aria-label="Selling fast" />}
                       <span className="truncate font-medium">{g.grp}</span>
                       <span className="shrink-0 text-xs text-slate-400">
                         {g.items} item{g.items === 1 ? '' : 's'}
@@ -126,7 +135,7 @@ export default function InnerwearGroups({ reloadKey }: { reloadKey?: number }) {
                       <p className="py-1 text-xs text-slate-500">Loading…</p>
                     ) : (
                       <ul className="space-y-0.5">
-                        {items.map((it) => (
+                        {[...items].sort((a, b) => Number(a.stock) - Number(b.stock) || a.name.localeCompare(b.name)).map((it) => (
                           <li key={it.id}>
                             <button
                               onClick={() => openProduct(it.id)}

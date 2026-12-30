@@ -123,7 +123,6 @@ export default function Expenses() {
     return [...m.entries()].sort((a, b) => b[1] - a[1])
   }, [rows])
   const monthTotal = round2(byCategory.reduce((s, [, v]) => s + v, 0))
-  const usedCats = useMemo(() => [...new Set(rows.map((r) => r.category))], [rows])
 
   /** show another day / month; new entries default to that day */
   const goTo = (d: string) => {
@@ -218,7 +217,7 @@ export default function Expenses() {
         {/* quick add */}
         <Card className="space-y-4 p-4">
           <h2 className="font-semibold text-slate-900">Quick add</h2>
-          <ExpenseForm key={date} date={date} moreCategories={usedCats} />
+          <ExpenseForm key={date} date={date} />
         </Card>
 
         {/* list */}

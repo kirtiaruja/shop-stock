@@ -1,14 +1,15 @@
 /* eslint-disable react-refresh/only-export-components */
-import { useMemo, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
+import { Settings2 } from 'lucide-react'
 import { supabase, errMsg } from '../lib/supabase'
 import { usePermissions } from '../lib/auth'
 import { money } from '../lib/format'
 import { Button, Field, Input, useToast } from './ui'
+import { EXPENSE_EVENT, useExpenseCategories } from '../lib/expenseCategories'
+export { EXPENSE_EVENT }
+import ExpenseCategories from './ExpenseCategories'
 
-export const EXPENSE_CATEGORIES = ['Tea & snacks', 'Rent', 'Staff salary', 'Electricity', 'Carry bags', 'Transport', 'Repairs']
 export const EXPENSE_PAID_BY = ['Cash', 'UPI', 'Bank', 'Card']
-/** The Expenses page listens for this to reload after one is added from the top bar. */
-export const EXPENSE_EVENT = 'stockpilot-expense'
 
 /** yyyy-mm-dd in the phone's own time (India), not UTC */
 export const isoDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -16,20 +17,19 @@ export const isoDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 
 interface Props {
   /** date new entries get (managers can change it) */
   date?: string
-  /** categories used before, shown after the usual ones */
-  moreCategories?: string[]
   autoFocus?: boolean
   onSaved?: () => void
 }
 
 /** Add-expense form — on the Expenses page and in the top bar's quick window. */
-export default function ExpenseForm({ date, moreCategories = [], autoFocus, onSaved }: Props) {
+export default function ExpenseForm({ date, autoFocus, onSaved }: Props) {
   const { isManager } = usePermissions()
   const toast = useToast()
   const today = isoDate(new Date())
   const [amount, setAmount] = useState('')
-  const [category, setCategory] = useState(EXPENSE_CATEGORIES[0])
-  const [extraCats, setExtraCats] = useState<string[]>([])
+  const { categories, add } = useExpenseCategories()
+  const [picked, setPicked] = useState('')
+  const [manage, setManage] = useState(false)
   const [paidBy, setPaidBy] = useState('Cash')
   const [note, setNote] = useState('')
   const [spentOn, setSpentOn] = useState<string | null>(null) // null → follow `date`
@@ -37,11 +37,15 @@ export default function ExpenseForm({ date, moreCategories = [], autoFocus, onSa
   const [busy, setBusy] = useState(false)
   const amountRef = useRef<HTMLInputElement>(null)
   const day = spentOn ?? (date && date < today ? date : today)
-  const cats = useMemo(() => [...new Set([...EXPENSE_CATEGORIES, ...moreCategories, ...extraCats])], [moreCategories, extraCats])
+  const cats = categories.map((c) => c.name)
+  // renamed or deleted since it was picked → first one
+  const category = cats.includes(picked) ? picked : (cats[0] ?? '')
+  const setCategory = setPicked
 
   const save = async () => {
     const a = Number(amount)
     if (!(a > 0)) return toast('Enter an amount above 0', false)
+    if (!category) return toast('Pick a category', false)
     setBusy(true)
     const { error } = await supabase.rpc('add_expense', {
       p: { amount: a, category, paid_by: paidBy, note, spent_on: isManager ? day : today, repeat: isManager && repeat },
@@ -57,11 +61,12 @@ export default function ExpenseForm({ date, moreCategories = [], autoFocus, onSa
     onSaved?.()
   }
 
-  const newCategory = () => {
+  const newCategory = async () => {
     const name = prompt('New category name')?.trim()
     if (!name) return
-    setExtraCats((c) => [...c, name])
-    setCategory(name)
+    const err = await add(name)
+    if (err) return toast(err, false)
+    setCategory(cats.find((c) => c.toLowerCase() === name.toLowerCase()) ?? name)
   }
 
   const chip = (on: boolean) =>
@@ -85,7 +90,14 @@ export default function ExpenseForm({ date, moreCategories = [], autoFocus, onSa
         />
       </Field>
       <div>
-        <span className="mb-1 block text-xs font-medium text-slate-600">Category</span>
+        <div className="mb-1 flex items-center justify-between">
+          <span className="text-xs font-medium text-slate-600">Category</span>
+          {isManager && (
+            <button type="button" onClick={() => setManage(true)} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-indigo-600 hover:bg-indigo-50">
+              <Settings2 className="h-3.5 w-3.5" /> Edit categories
+            </button>
+          )}
+        </div>
         <div className="flex flex-wrap gap-1.5">
           {cats.map((c) => (
             <button key={c} type="button" className={chip(category === c)} onClick={() => setCategory(c)}>
@@ -127,6 +139,7 @@ export default function ExpenseForm({ date, moreCategories = [], autoFocus, onSa
       <Button className="w-full py-2.5 text-base" loading={busy} onClick={save}>
         Save expense
       </Button>
+      {isManager && <ExpenseCategories open={manage} onClose={() => setManage(false)} />}
       {!isManager && <p className="text-xs text-slate-500">You can add today’s expenses and delete your own entries from today.</p>}
     </div>
   )
